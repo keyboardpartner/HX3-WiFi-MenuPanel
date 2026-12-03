@@ -381,6 +381,7 @@ void spi_xc_writefifo(uint16_t len, uint8_t type) {
 // ################################################################################
 
 void spi_xc_binarycmd(uint16_t param, uint16_t value, uint16_t timeout = 50) {
+  if (bootloaderFlags.active) return;
   spi_xc_setcmd(XCMD_DONE); // ACK löschen, falls noch gesetzt
   spi_blockbuffer.word[0] = param;
   spi_blockbuffer.word[1] = value;
@@ -393,6 +394,7 @@ void spi_xc_binarycmd(uint16_t param, uint16_t value, uint16_t timeout = 50) {
 
 int16_t spi_xc_binaryreq(uint16_t param, uint16_t timeout = 50) {
   // Wert von MCU anfordern
+  if (bootloaderFlags.active) return(-1);
   spi_xc_setcmd(XCMD_DONE); // ACK löschen, falls noch gesetzt
   spi_blockbuffer.word[0] = param;
   spi_blockbuffer.word[1] = 0;
@@ -407,6 +409,7 @@ int16_t spi_xc_binaryreq(uint16_t param, uint16_t timeout = 50) {
 }
 
 void spi_xc_binaryresp(uint16_t param, uint16_t value) {
+  if (bootloaderFlags.active) return;
   spi_xc_setcmd(XCMD_DONE); // ACK löschen, falls noch gesetzt
   spi_blockbuffer.word[0] = param;
   spi_blockbuffer.word[1] = value;
@@ -416,7 +419,7 @@ void spi_xc_binaryresp(uint16_t param, uint16_t value) {
 // --------------------------------------------------------------------------------
 
 void spi_xc_sendstringcmd(String command, uint16_t timeout = 50) {
-  if (bootloaderActive) return;
+  if (bootloaderFlags.active) return;
   spi_xc_setcmd(XCMD_DONE); // ACK löschen, falls noch gesetzt
   size_t len = command.length();
   char* cstr = new char[len + 1];
@@ -457,7 +460,7 @@ void copyPresetNameFromHX3editArray() {
 // ################################################################################
 
 void spi_xc_requestEditArray(uint16_t timeout = 100) {
-  if (bootloaderActive) return;
+  if (bootloaderFlags.active) return;
   // Fordere editArray von MCU an, warte auf Daten und speichere sie ab
   DPRINTLNF("XC: Request EDIT_ARR... ");
   spi_xc_setcmd(XCMD_DONE); // ACK löschen, falls noch gesetzt
@@ -466,7 +469,7 @@ void spi_xc_requestEditArray(uint16_t timeout = 100) {
 }
 
 void spi_xc_getEditArray(uint16_t timeout = 100) {
-  if (bootloaderActive) return;
+  if (bootloaderFlags.active) return;
   // Fordere editArray von MCU an, warte auf Daten und speichere sie ab
   DPRINTLNF("XC: Get EDIT_ARR... ");
   spi_xc_setcmd(XCMD_DONE); // ACK löschen, falls noch gesetzt
@@ -484,7 +487,7 @@ void spi_xc_getEditArray(uint16_t timeout = 100) {
 // ################################################################################
 
 void spi_xc_getExtendedArray(uint16_t timeout = 100) {
-  if (bootloaderActive) return;
+  if (bootloaderFlags.active) return;
   // Fordere extendedArray von MCU an, warte auf Daten und speichere sie ab
   DPRINTLNF("XC: Get EXTD_ARR... ");
   spi_xc_setcmd(XCMD_DONE); // ACK löschen, falls noch gesetzt
@@ -499,7 +502,7 @@ void spi_xc_getExtendedArray(uint16_t timeout = 100) {
 }
 
 void spi_xc_requestExtendedArray(uint16_t timeout = 100) {
-  if (bootloaderActive) return;
+  if (bootloaderFlags.active) return;
   // Fordere extendedArray von MCU an, warte auf Daten und speichere sie ab
   DPRINTLNF("XC: Request EXTD_ARR... ");
   spi_xc_setcmd(XCMD_DONE); // ACK löschen, falls noch gesetzt
@@ -510,7 +513,7 @@ void spi_xc_requestExtendedArray(uint16_t timeout = 100) {
 // ################################################################################
 
 void spi_xc_getBoardInfo(uint16_t timeout = 100) {
-  if (bootloaderActive) return;
+  if (bootloaderFlags.active) return;
   // Fordere BoardInfo von MCU an, warte auf Daten und speichere sie ab
   DPRINTLNF("XC: Get BOARDINFO... ");
   spi_xc_setcmd(XCMD_DONE); // ACK löschen, falls noch gesetzt
@@ -528,6 +531,8 @@ void spi_xc_getBoardInfo(uint16_t timeout = 100) {
 void spi_xc_interpret_data() {
   uint8_t new_status = spi_xc_getstatus();
   if ((new_status & XSTA_RXBUF_GOT_DATA_MASK) && (new_status != 0) && (new_status != 0xFF)) { 
+    if (bootloaderFlags.active) return;
+    endScreensaver(); // Kommando vom Bootloader/Master kann das Display ändern
     spi_xc_setcmd(XCMD_DONE);
     DXSTATUS(new_status);
     if (spi_xc_readfifo() == ERR_CMD_OK) { // Lese Daten aus Exchange-RAM des FPGA
@@ -560,7 +565,7 @@ void spi_xc_interpret_data() {
           // make settings editable items by placing them into HX3 EditArray (dummy indexes) 
           hx3EditArray[EDIT_IDX_WIFIMODE] = settings.wifiMode; // make editable item
           hx3EditArray[EDIT_IDX_SCREENSAVER] = settings.screenSaver; // make editable item
-          editArrayRev++; // Webseiten per Polling informieren, dass neue Daten vorliegen
+          editArrayRev = editArrayRev + 1; // Webseiten per Polling informieren, dass neue Daten vorliegen
           requestSema.redrawOrgan = true; // nach dem Empfangen des Edit-Arrays Organ neu zeichnen, damit die Weboberfläche immer den aktuellen Zustand anzeigt
           break;
         case XRESP_EXTD_ARR:

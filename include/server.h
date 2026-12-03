@@ -25,9 +25,10 @@
 // Server
 #include <AsyncTCP.h>
 #include <ESPAsyncWebServer.h>
-#include <ElegantOTA.h> // https://docs.elegantota.pro/
-
 #include "global_vars.h"
+#ifdef USE_OTA
+  #include <ElegantOTA.h> // https://docs.elegantota.pro/
+#endif
 #include "fpga_config.h"
 #include "dataflash.h"
 #include "files.h"
@@ -56,6 +57,7 @@ WiFiClient client;
 unsigned long ota_progress_millis = 0;
 
 int currentParamPage = 0;
+bool wifiLastConnected = false;
 
 // ##############################################################################
 //
@@ -79,85 +81,98 @@ int currentParamPage = 0;
 
 void wifi_connect_ap() {
   WiFi.mode(WIFI_AP);
+  WiFi.disconnect();           // sauberer Start, falls schon verbunden oder ein Verbindungsversuch läuft
+  delay(250);
   WiFi.softAP("HX3 Mainboard", ""); // access point, kein PW
   Serial.println(F("SV: Access Point IP: 192.168.4.1"));
   drawMsg("Access Point IP:", "192.168.4.1", DB_INFO_OK);
   delay(3000);
 }
 
-wl_status_t wifi_connect_sta() {
-  wl_status_t status;
-  char ssid[32]; // Router SSID
-  String password = settings.password;
-  Serial.print(F("SV: Scanning for "));
-  Serial.print(settings.ssid);
+void wifi_connect_sta(bool do_scan = false) {
   WiFi.mode(WIFI_STA);
-  drawMsg("Scanning for ", settings.ssid, DB_INFO_OK);
+  WiFi.setAutoReconnect(false); // Core verbindet bei Verbindungsverlust selbstständig und still neu wenn true
+  delay(250);
 
   // Bei Mesh/Repeater mit gleicher SSID den Zugangspunkt mit dem stärksten Signal (RSSI) suchen
   // und gezielt per BSSID/Kanal verbinden, sonst wählt der ESP32 u.U. den schwächeren Router.
+  // Die BSSID bleibt in der WiFi-Konfiguration, die automatische Wiederverbindung nutzt sie ebenfalls.
   uint8_t bestBssid[6];
   int32_t bestChannel = 0;
-  int32_t bestRssi = -128;
+  int32_t bestRssi = -90;
+  int attempts = 0;
   bool found = false;
-  int n = WiFi.scanNetworks(false, true); // blockierend, auch versteckte SSIDs
-  for (int k = 0; k < n; k++) {
-    if (WiFi.SSID(k) == settings.ssid && WiFi.RSSI(k) > bestRssi) {
-      bestRssi = WiFi.RSSI(k);
-      bestChannel = WiFi.channel(k);
-      memcpy(bestBssid, WiFi.BSSID(k), 6);
-      found = true;
+  if (do_scan) {
+    Serial.print(F("SV: Scanning WLAN for "));
+    Serial.println(settings.ssid);
+    drawMsg("Scanning for ", settings.ssid, DB_INFO_OK);
+    int n = WiFi.scanNetworks(false, true); // blockierend, ohne versteckte SSIDs
+    for (int k = 0; k < n; k++) {
+      if (WiFi.RSSI(k)> -90 ) {
+        Serial.printf("SV: Found WLAN %s with RSSI %d dBm\r\n", WiFi.SSID(k).c_str(), WiFi.RSSI(k));
+      }
+      if (WiFi.SSID(k) == settings.ssid && WiFi.RSSI(k) > bestRssi) {
+        bestRssi = WiFi.RSSI(k);
+        bestChannel = WiFi.channel(k);
+        memcpy(bestBssid, WiFi.BSSID(k), 6);
+        found = true;
+      }
     }
-  }
-  WiFi.scanDelete();
-
-  if (found) {
-    Serial.printf(" (strongest AP %02X:%02X:%02X:%02X:%02X:%02X, ch %d, %d dBm)\r\n",
-                  bestBssid[0], bestBssid[1], bestBssid[2], bestBssid[3], bestBssid[4], bestBssid[5],
-                  (int)bestChannel, (int)bestRssi);
-  }
-  Serial.print(F("SV: Connecting to "));
-  Serial.print(settings.ssid);
-  drawMsg("Connecting to ", settings.ssid, DB_INFO_OK);
-
-  // Verbindungsversuch bis zu 3x (1x + 2 Wiederholungen), je 3 s warten.
-  // Bei gutem Signal klappt es normalerweise nach 1..2 s, ein hängender Versuch wird neu gestartet.
-  const int maxAttempts = 3;
-  const uint32_t attemptTimeoutMs = 3000;
-  for (int attempt = 1; attempt <= maxAttempts; attempt++) {
-    if (attempt > 1) {
-      Serial.printf("\r\nSV: Retry %d/%d", attempt - 1, maxAttempts - 1);
-      WiFi.disconnect(); // hängenden Versuch abbrechen, bevor neu begonnen wird
-      delay(100);
-    }
+    WiFi.scanDelete();
     if (found) {
+      Serial.printf("SV: Strongest AP %02X:%02X:%02X:%02X:%02X:%02X, ch %d, %d dBm)\r\n",
+                    bestBssid[0], bestBssid[1], bestBssid[2], bestBssid[3], bestBssid[4], bestBssid[5],
+                    (int)bestChannel, (int)bestRssi);
+    }
+  }
+
+  drawMsg("Connecting to", settings.ssid, DB_INFO);
+  uint32_t connectTimeoutMs = 5000;
+  do {
+    // Mehrere Versuche, um eine Verbindung herzustellen
+    Serial.print(F("SV: Connecting to "));
+    Serial.print(settings.ssid);
+    if (attempts > 0) {
+      drawMsg("Retry Connect", settings.ssid, DB_ERROR);
+      Serial.print(F(", retry #"));
+      Serial.print(attempts);
+    }
+    WiFi.disconnect();           // sauberer Start, falls schon verbunden oder ein Verbindungsversuch läuft
+    if (found) {
+      // WiFi.setScanMethod(WIFI_FAST_SCAN);
       WiFi.begin(settings.ssid, settings.password, bestChannel, bestBssid);
     } else {
-      WiFi.begin(settings.ssid, settings.password); // SSID nicht im Scan gefunden, normaler Verbindungsversuch
+      // Ohne Scan alle Kanäle durchsuchen und den stärksten Zugangspunkt wählen, nicht den erstbesten
+      WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);
+      WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
+      WiFi.begin(settings.ssid, settings.password);
     }
     uint32_t startMs = millis();
-    while ((WiFi.status() != WL_CONNECTED) && (millis() - startMs < attemptTimeoutMs)) {
+    while ((WiFi.status() != WL_CONNECTED)  && (millis() - startMs < connectTimeoutMs)) {
       Serial.write('.');
-      delay(250);
+      delay(350);
     }
-    if (WiFi.status() == WL_CONNECTED) break;
-  }
-  Serial.println();
-
-  status = WiFi.status();
-  if (status == WL_CONNECTED) {
-    drawMsg("Browser Config IP: ", WiFi.localIP().toString().c_str(), DB_INFO_OK);
+    Serial.println();
+    attempts++;
+    delay(1000);
+    wifiLastConnected = (WiFi.status() == WL_CONNECTED) && (WiFi.localIP() != IPAddress(0,0,0,0));
+    connectTimeoutMs = 8000; // längere Wartezeit für die nächsten Versuche
+  } while (!wifiLastConnected && (attempts < 3));
+    
+  if (wifiLastConnected) {
+    configTzTime(MY_TIMEZONE, MY_NTP_SERVER); // SNTP starten, hält die Systemuhr im Hintergrund aktuell
+    drawMsg("Browser Config IP: ", WiFi.localIP().toString().c_str(), DB_INFO);
     delay(MSG_DISPLAY_TIME);
-    Serial.println(F("SV: WLAN connection successful!"));
-    Serial.print(F("SV: Browser Config IP: "));
+    Serial.print("SV: WiFi OK, RSSI: ");
+    Serial.print(WiFi.RSSI());
+    Serial.print(" dBm) IP: ");
     Serial.println(WiFi.localIP());
   } else {
     Serial.println(F("SV: WLAN Error - not connected!"));
-    drawMsg("WLAN Error", "Not connected!", DB_ERROR_OK);
+    drawMsg("WLAN Error", "Not connected!", DB_ERROR);
     delay(MSG_DISPLAY_TIME);
     WiFi.disconnect(true);
   }
-  return status;
 }
 
 // ##############################################################################
@@ -172,6 +187,7 @@ wl_status_t wifi_connect_sta() {
 //
 // ##############################################################################
 
+#ifdef USE_OTA
 void onOTAStart() {
   // Log when OTA has started
   Serial.println(F("SV: OTA update started!"));
@@ -195,6 +211,7 @@ void onOTAEnd(bool success) {
   }
   // <Add your own code here>
 }
+#endif // USE_OTA
 
 // ##############################################################################
 //
@@ -224,7 +241,7 @@ void handleUpload(AsyncWebServerRequest *request, String filename, size_t index,
   static uint32_t start_time;
   if (!index) {
     // open the file on first call and store the file handle in the request object
-    drawBootloaderMessagepanel("WiFi Upload", "to FS"); // Nachricht auf dem Display anzeigen
+    queueSmallMessage("WiFi Upload", "to FS"); // Anzeige erfolgt in loop()
     DPRINTF("SV: Upload Start: ");
     DPRINTLN(filename.c_str());
     start_time = millis();
@@ -236,7 +253,7 @@ void handleUpload(AsyncWebServerRequest *request, String filename, size_t index,
     if (chunkIndex % 10 == 0) {
       char number_str[6];
       snprintf(number_str, sizeof(number_str), "%u", chunkIndex);
-      drawBootloaderMessagepanel("Chunk", number_str); // Nachricht auf dem Display anzeigen
+      queueSmallMessage("Chunk", number_str); // Anzeige erfolgt in loop()
     }
     request->_tempFile.write(data, len);
     chunkIndex++;
@@ -249,7 +266,7 @@ void handleUpload(AsyncWebServerRequest *request, String filename, size_t index,
     DPRINTF(", duration: ");
     DPRINT(millis() - start_time);
     DPRINTLNF(" ms");
-    drawBootloaderMessagepanel("Upload", "complete"); // Nachricht auf dem Display anzeigen
+    queueSmallMessage("Upload", "complete"); // Anzeige erfolgt in loop()
   }
 }
 
@@ -264,11 +281,12 @@ void handleUpload_df(AsyncWebServerRequest *request, String filename, size_t ind
   static uint32_t start_time;
   static bool isQSPIready = false; // Flag, ob QSPI-Flash bereit ist, wird bei jedem Zugriff auf die Weboberfläche aktualisiert
   static int16_t file_index = -1; // Index des empfangenen Files in der Liste der bekannten Dateien, -1 = unbekannt
-  if (!index) dfUploadBlocked = bootloaderActive; // Entscheidung einmalig pro Upload treffen
+  if (!index) dfUploadBlocked = bootloaderFlags.active; // Entscheidung einmalig pro Upload treffen
   if (dfUploadBlocked) return; // Upload nur möglich, wenn Bootloader nicht aktiv ist; Daten werden verworfen
   if (!index) {
     // erster Chunk empfangen, Datei- und Zielinformationen ermitteln
-    drawBootloaderMessagepanel("WiFi Upload", "to DF"); // Nachricht auf dem Display anzeigen
+    dfUploadBegin(); // ab jetzt gehört SPI/HX3 dem Upload, alle anderen Zugriffe werden blockiert
+    queueSmallMessage("WiFi Upload", "to DF"); // Anzeige erfolgt in loop()
     dfUploadErrFlags = ERR_DF_OK;
     chunkIndex = 0;
     // filename.toUpperCase(); // Großschreibung für Vergleiche, z.B. mit ".WFU"
@@ -290,18 +308,22 @@ void handleUpload_df(AsyncWebServerRequest *request, String filename, size_t ind
       DPRINTLN(BLOCK_DSP_DFU);
       isQSPIready = spi_xc_qspi_activate();
       file_valid &= isQSPIready;
+      if (!file_valid) dfUploadEnd(); // QSPI nicht bereit, SPI nicht für den Upload reserviert halten
       // DFUDL für 1 Datei anlegen, damit Bootloader sie später als DFU-Update erkennen kann
     } else {
       DPRINTLNF(" is not valid, skipped");
+      dfUploadEnd(); // ungültige Datei, SPI wird nicht benötigt
     }
   }
   if (len || final) {
+    if (index && !dfUploadRunning) file_valid = false; // Upload wurde vom Watchdog abgebrochen, Rest verwerfen
+    if (file_valid) dfUploadTouch(); // Lebenszeichen für den Stall-Watchdog
     // stream the incoming chunk to QSPI write 
     if (file_valid && isQSPIready) {
       if (chunkIndex % 10 == 0) {
         char number_str[6];
         snprintf(number_str, sizeof(number_str), "%u", chunkIndex);
-        drawBootloaderMessagepanel("Chunk", number_str); // Nachricht auf dem Display anzeigen
+        queueSmallMessage("Chunk", number_str); // Anzeige erfolgt in loop()
       }
       dfUploadErrFlags |= qspi_flash_dfu_chunk(data, index, len, final, true); // Daten direkt auf QSPI flashen
     }
@@ -329,8 +351,24 @@ void handleUpload_df(AsyncWebServerRequest *request, String filename, size_t ind
         qspi_notify_update(file_index, is_dfu);
       }
     }
-    drawBootloaderMessagepanel("Upload", "complete"); // Nachricht auf dem Display anzeigen
+    dfUploadEnd(); // SPI/HX3 wieder für alle freigeben
+    queueSmallMessage("Upload", "complete"); // Anzeige erfolgt in loop()
   }
+}
+
+// Wird in loop() aufgerufen. Liefert true, solange ein Upload zur SPI-Flash läuft (SPI/HX3 gehören dann dem Upload).
+// Ein Upload, der länger als DF_UPLOAD_STALL_MS keine Daten mehr liefert (z.B. Verbindung abgebrochen), wird beendet
+// und die QSPI-Flash wieder an die MCU zurückgegeben.
+bool dfUploadInProgress() {
+  if (!dfUploadRunning) return false;
+  if (millis() - dfUploadLastActivity > DF_UPLOAD_STALL_MS) {
+    DPRINTLNF("SV: Upload stalled, aborted");
+    dfUploadEnd(); // zuerst freigeben, sonst würde der Aufruf unten durch die Sperre blockiert
+    spi_xc_qspi_deactivate(); // SPI für DF-Zugriff deaktivieren
+    queueSmallMessage("Upload", "aborted");
+    return false;
+  }
+  return true;
 }
 
 // ##############################################################################
@@ -380,7 +418,7 @@ String html_processor_root(const String &var) {
     return dirList;
   } else if (var == "BL_WARNING") {
     // Warnung im Header, solange der Bootloader des Masters aktiv ist
-    if (bootloaderActive)
+    if (bootloaderFlags.active)
       return "<p class=\"status-err\" style=\"display:block;\"><strong>Warning: Bootloader active!</strong></p>";
     return String();
   } else {
@@ -391,7 +429,7 @@ String html_processor_root(const String &var) {
 // Im Bootloader-Modus liefert der Master keine Daten, Parameter sind dann nicht änderbar:
 // Seitenanforderung auf Startseite (mit Warnung) umleiten. Liefert true, wenn umgeleitet wurde.
 static bool redirectIfBootloader(AsyncWebServerRequest *request) {
-  if (!bootloaderActive) return false;
+  if (!bootloaderFlags.active) return false;
   DPRINTLNF("Page request redirected, bootloader active");
   request->redirect("/");
   return true;
@@ -554,6 +592,26 @@ void init_server() {
   // Handler für Webseiten-Requests installieren
   DPRINTLNF("SV: Installing Server Handlers");
 
+  // Während eines Uploads zur SPI-Flash des HX3 alle Datenanfragen abweisen (503). Nur Seiten und Dateien 
+  // (Pfad "/" oder mit Dateiendung) dürfen weiter geladen werden, sie benötigen weder SPI noch HX3.
+  static bool uploadGuardInstalled = false; // init_server() wird bei Reconnect erneut aufgerufen
+  if (!uploadGuardInstalled) {
+    uploadGuardInstalled = true;
+    server.addMiddleware([](AsyncWebServerRequest *request, ArMiddlewareNext next) {
+      if (dfUploadRunning) {
+        const String &url = request->url();
+        bool isFile = (url == "/") || (url.lastIndexOf('.') > url.lastIndexOf('/'));
+        if (!isFile) {
+          DPRINTF("SV: Request rejected, upload running: ");
+          DPRINTLN(url);
+          request->send(503, "text/plain", "UPLOAD IN PROGRESS");
+          return;
+        }
+      }
+      next();
+    });
+  }
+
   // Route for root / web page
   server.on("/saveinits", HTTP_GET, [](AsyncWebServerRequest *request) {
     DJSPRINTLNF("SV: Index Get Req");
@@ -584,12 +642,7 @@ void init_server() {
     }
 
     if (request->hasParam("hascheckbox")) {
-      DPRINTF("SV: Set Switches");
-      if(request->hasParam("auto_upload")) // wird gesendet oder gar nicht
-        settings.autoUpload = 1;
-      else
-        settings.autoUpload = 0;
-
+      DPRINTLNF("SV: Set Switches");
       if(request->hasParam("sta_mode")) // wird gesendet oder gar nicht
         settings.wifiMode = 1;
       else
@@ -682,6 +735,31 @@ void init_server() {
     request->send(200, "application/json", json);
   });
 
+   // Route for bootloader buttons (Start DFU, Failsafe FW/FPGA, SD Card Update, Exit Bootloader)
+  server.on("/bootloadercmd", HTTP_GET, [](AsyncWebServerRequest *request) {
+      if (!request->hasParam("cmd")) {
+        request->send(400, "text/plain", "MISSING CMD");
+        return;
+      }
+      String cmd = request->getParam("cmd")->value();
+      DPRINTF("SV: Bootloader cmd: ");
+      DPRINTLN(cmd);
+      uint16_t blRequest;
+      if (cmd == "dfu") blRequest = TWI_BLMENU_STARTMENU;
+      else if (cmd == "failsafe_fw") blRequest = TWI_BLMENU_RESTORE_FW;
+      else if (cmd == "failsafe_fpga") blRequest = TWI_BLMENU_RESTORE_FPGA;
+      else if (cmd == "sdcard") blRequest = TWI_BLMENU_SDCARD_UPD;
+      else if (cmd == "exit") blRequest = TWI_BLMENU_EXIT;
+      else {
+        request->send(400, "text/plain", "UNKNOWN CMD");
+        return;
+      }
+      requestSema.wifiBootloader = blRequest; // wird von der Bootloader-Auswertung abgeholt
+      DPRINTF("SV: bootloaderRequest set to ");
+      DPRINTLN(blRequest);
+      request->send(200, "text/plain", "OK");
+  });
+
    // Route for reset button
   server.on("/reset", HTTP_GET, [](AsyncWebServerRequest *request) {
       DPRINTLNF("SV: Index Reset Req");
@@ -730,7 +808,7 @@ void init_server() {
       request->send(LittleFS , "/boardinfo.html", String(), false, html_processor_boardinfo);
   });
 
-  // Gibt die auf boardinfo.html geänderten Werte (Username, Lizenzen) zurück, Auswertung noch nicht implementiert
+  // Gibt die auf boardinfo.html geänderten Werte (Username, Lizenzen) zurück
   server.on("/saveboardinfo", HTTP_GET, [](AsyncWebServerRequest *request) {
       String username = request->hasParam("username") ? request->getParam("username")->value() : String();
       uint32_t licenceOrgan = request->hasParam("lic_organ") ? strtoul(request->getParam("lic_organ")->value().c_str(), nullptr, 10) : 0;
@@ -741,7 +819,10 @@ void init_server() {
       DPRINT(licenceOrgan);
       DPRINTF(", extd: ");
       DPRINTLN(licenceExtd);
-      // TODO: Werte an den Master übertragen
+      // Werte an den Master übertragen
+      spi_xc_sendstringcmd("9950=" + String(licenceOrgan), 250); 
+      spi_xc_sendstringcmd("9951=" + String(licenceExtd), 250); 
+      spi_xc_sendstringcmd("9990=\"" + username + "\"", 250); 
       request->send(200, "text/plain", "OK");
   });
 
@@ -1018,12 +1099,20 @@ void init_server() {
   // andere Dateien, Grafiken
   server.serveStatic("/", LittleFS, "/");
 
+#ifdef USE_OTA
   ElegantOTA.begin(&server); // Start ElegantOTA
   // ElegantOTA callbacks
   ElegantOTA.onStart(onOTAStart);
   ElegantOTA.onProgress(onOTAProgress);
-  ElegantOTA.onEnd(onOTAEnd); // Start server
-  server.begin();
+  ElegantOTA.onEnd(onOTAEnd);
+#else
+  // Kein OTA verfügbar: /update leitet auf die Startseite mit Warnung um
+  server.on("/update", HTTP_GET, [](AsyncWebServerRequest *request) {
+    DPRINTLNF("SV: Update Req, OTA not available");
+    request->redirect("/?ota_unavailable=1");
+  });
+#endif
+  server.begin(); // Start server
   Serial.println(F("SV: Done."));
 }
 

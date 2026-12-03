@@ -20,6 +20,9 @@
 
 #define ENABLE_SCREENSAVER
 #define USE_WIFI
+// ElegantOTA-Firmwareupdate über /update, braucht Partitionstabelle mit 2 OTA-Slots
+// partitions_ota.csv
+// #define USE_OTA  // defined in platformio.ini
 // bei Änderung der Settings-Struktur auch diesen Wert ändern:
 #define SETTINGS_VALIDFLAG 0x55A3
 
@@ -27,8 +30,6 @@
 // #define DEBUG_VERBOSE
 #define DEBUG_DF_TESTS
 #define DEBUG_SPI_TESTS
-
-// #define USE_DF // Testboard FireBeetle an XC3S500E-208
 
 #ifdef DEBUG
   #define DPRINT(...)    Serial.print(__VA_ARGS__)
@@ -175,16 +176,25 @@ typedef uint8_t err_cmd_t; // Fehlercodes für Commands
 #define MY_TIMEZONE "CET-1CEST,M3.5.0/02,M10.5.0/03" // https://github.com/nayarsystems/posix_tz_db/blob/master/zones.csv
 #define MY_NTP_SERVER "de.pool.ntp.org"
 time_t now;    // this is the epoch
-struct tm *timeinfo;
+uint32_t screensaverTimeout = 50000; // ms ohne Bedienung bis zum Start des Bildschirmschoners
+uint32_t lastUserInputTime = 0;      // millis() der letzten Bedienung (Encoder oder Taste)
+volatile bool screensaverActive = false;     // Bildschirmschoner läuft, wird von screenSaverDispatch() in loop() bedient
+volatile bool screensaverEndRequest = false; // Beenden angefordert, ggf. aus anderem Task (Webserver, TWI)
+
+// Beendet einen aktiven Bildschirmschoner. Setzt nur ein Flag, gezeichnet wird ausschließlich in loop()
+// (screenSaverDispatch), damit der Aufruf aus jedem Task und jeder Callback-Routine sicher ist.
+inline void endScreensaver() {
+  if (screensaverActive) screensaverEndRequest = true;
+}
 
 struct {
-  char ssid[32] = "KeyboardPartner";      // Default Router SSID FCKAFD
-  char password[32] = "z28hev111";  // Default Router PW
+  char ssid[32] = "KeyboardPartner";    // Default Router SSID FCKAFD
+  char password[32] = "z28hev111";      // Default Router PW
   // char ssid[32] = "WILHELM.TEL-Z7XLWCE1";      // Default Router SSID
   // char password[32] = "15456528653098957079";  // Default Router PW
   // char ssid[32] = "ImpfChipC19";      // Default Router SSID
-  // char password[32] = "z28hev111";  // Default Router PW
-  uint16_t autoUpload = 1;
+  // char password[32] = "z28hev111";    // Default Router PW
+  uint16_t dummy_1 = 1;
   uint16_t wifiMode = 1; // OFF, WIFI (STA) oder WIFI (AP)
   uint16_t screenSaver = 1; // OFF, ON
  } settings;
@@ -231,7 +241,7 @@ bool editingOn = false; // Flag, ob gerade ein Wert editiert wird, z.B. für Anz
 // Status von ESP32 an MCU Bootloader
 // Bit 4, 5, 6: Button State (1 = pressed, 0 = released)
 enum {
-  TWI_BLMENU_STARTFDU = 4,
+  TWI_BLMENU_STARTMENU = 4,
   TWI_BLMENU_RESTORE_FW = 5,
   TWI_BLMENU_RESTORE_FPGA = 6, 
   TWI_BLMENU_SDCARD_UPD = 7, 
@@ -242,11 +252,26 @@ enum {
   TWI_BLMENU_BOOTING = 11,  
 } twiStatus; // I2C-Befehle vom Master bzw. MCU Bootloader an den ESP32
 
+//  c_blcmd_startdfu: Word      = $55A0;
+//  c_blcmd_unpackdfu: Word     = $55A1;
+//  c_blcmd_failsafe_fw: Word   = $55A2;
+//  c_blcmd_failsafe_fpga: Word = $55A3;
+//  c_blcmd_sdload: Word        = $55A4;
+//  c_blcmd_stopdfu: Word       = $55A5;  // Serielles Menu
+//  c_blcmd_menu: Word          = $55AA;  // TFT/LCD-Menu
+//  c_blcmd_done: Word          = $55FF;  // von BL zurÃ¼ckgeliefert
+
+uint8_t blmenuToBootloaderCmd[9] = {
+  0,0,0,0, // unused
+  0x0A, // TWI_BLMENU_STARTMENU = $55AA
+  0x02, // TWI_BLMENU_RESTORE_FW = $55A2
+  0x03, // TWI_BLMENU_RESTORE_FPGA = $55A3
+  0x04, // TWI_BLMENU_SDCARD_UPD = $55A4
+  0x05, // TWI_BLMENU_EXIT = $55A5
+}; // Mapping von Bootloader-Menü-Items zu TWI-Befehlen, unteres Nibble entspricht dem Befehlscode
+
 enum {
   // Befehle/Status Bootloader an ESP32
-  TWI_ESPCMD_SETIDLE    = 0x30,  // Setzen des Bootloader-Idle-Status 
-  TWI_ESPCMD_SETBUSY     = 0x31,  // Setzen des Bootloader-Busy-Status 
-
   // In Value-Box angezeigt
   TWI_ESPCMD_DRAW_DFU  = 0x40,
   TWI_ESPCMD_DRAW_FWRECOVER  = 0x41,
@@ -255,6 +280,7 @@ enum {
   TWI_ESPCMD_DRAW_SDERR  = 0x44,
   TWI_ESPCMD_DRAW_DFU_RCVD  = 0x45,
   TWI_ESPCMD_DRAW_WIFI_RCVD  = 0x46,
+  TWI_ESPCMD_BACK_TO_MENU  = 0x47, // Back to menu after message was displayed
 
   TWI_ESPCMD_DRAW_BLBOX   = 0x4C, // mit String-Nachricht
   TWI_ESPCMD_DRAW_UNPACK_NUM  = 0x4D, // with number!
@@ -285,9 +311,94 @@ struct {
   uint8_t txBuffer[16]; // not used for now
 } esp32twi; // Struktur für den aktuellen Befehl, der über I2C empfangen oder gesendet wird
 
-uint8_t BtnMenuStatus= TWI_BLMENU_BOOTING; // Kodierte Statusinformation inkl. Buttons und Bootloader-Status
-bool bootloaderActive = false; // Flag, ob sich die MCU ST32F im Bootloader-Modus befindet
-bool bootloaderBusy = false;   // Flag, ob die MCU ST32F im Bootloader-Modus beschäftigt ist; sperrt Buttons und Encoder
+uint8_t BtnMenuStatus= TWI_BLMENU_BOOTING; // Statusinformation inkl. Buttons und Menu-Status an MCU
+
+// Zeichenanforderung vom I2C-Task (twi_onReceive). Das TFT darf nur in loop() beschrieben werden, daher wird hier
+// nur die letzte Anforderung abgelegt (neuere ersetzt ältere) und von handleDrawRequest() (drawing.h) in loop() ausgeführt.
+typedef struct {
+  uint8_t cmd;        // TWI_ESPCMD_DRAW_* bzw. TWI_ESPCMD_BLERR_*
+  uint16_t number;    // Zahl bzw. Timeout in ms
+  char line1[40];     // erste Anzeigezeile
+  char line2[40];     // zweite Anzeigezeile
+} TwiDrawRequest;
+TwiDrawRequest twiDrawRequest;
+volatile bool twiDrawPending = false;     // true, wenn twiDrawRequest noch nicht gezeichnet wurde
+portMUX_TYPE twiDrawMux = portMUX_INITIALIZER_UNLOCKED; // schützt twiDrawRequest und twiDrawPending
+
+// Legt eine Zeichenanforderung ab. Zeichnen darf nur loop() (siehe handleDrawRequest), da das TFT dort ebenfalls
+// benutzt wird. Aufrufbar aus jedem Task (I2C-Callback, Webserver). Eine noch nicht gezeichnete ältere Anforderung
+// wird ersetzt, nur die letzte wird angezeigt.
+static void queueDraw(uint8_t cmd, uint16_t number = 0, const char *line1 = "", const char *line2 = "") {
+  portENTER_CRITICAL(&twiDrawMux);
+  twiDrawRequest.cmd = cmd;
+  twiDrawRequest.number = number;
+  snprintf(twiDrawRequest.line1, sizeof(twiDrawRequest.line1), "%s", line1);
+  snprintf(twiDrawRequest.line2, sizeof(twiDrawRequest.line2), "%s", line2);
+  twiDrawPending = true;
+  portEXIT_CRITICAL(&twiDrawMux);
+}
+
+// Zwei-Zeilen-Meldung in der kleinen Message-Box
+static void queueSmallMessage(const char *line1, const char *line2) {
+  queueDraw(TWI_ESPCMD_DRAW_BLBOX, 0, line1, line2);
+}
+
+// Verwirft eine noch nicht gezeichnete Anforderung, z.B. weil Bootloader-Start/-Ende die Anzeige ohnehin neu aufbauen
+static void cancelDraw() {
+  portENTER_CRITICAL(&twiDrawMux);
+  twiDrawPending = false;
+  portEXIT_CRITICAL(&twiDrawMux);
+}
+
+// -----------------------------------------------------------------------------
+// Upload zur SPI-Flash des HX3 (/upload_df) hat Vorrang: Solange er läuft (dfUploadRunning), führt loop() keine
+// SPI-/HX3-Zugriffe aus (siehe main.cpp) und der Webserver weist Datenanfragen ab (siehe init_server() in server.h).
+// -----------------------------------------------------------------------------
+#define DF_UPLOAD_STALL_MS 15000  // ohne neue Daten so lange gilt ein Upload als abgebrochen (z.B. Verbindung getrennt)
+volatile bool dfUploadRunning = false;
+volatile uint32_t dfUploadLastActivity = 0; // millis() des letzten Datenpakets
+
+static void dfUploadBegin() {
+  dfUploadLastActivity = millis();
+  dfUploadRunning = true;
+}
+
+static void dfUploadTouch() {
+  dfUploadLastActivity = millis();
+}
+
+static void dfUploadEnd() {
+  dfUploadRunning = false;
+}
+
+struct {
+  bool active = false; // Flag, ob sich die MCU ST32F im Bootloader-Modus befindet
+  bool wasActive = false; // Vergleichs-Flag, ob sich die MCU ST32F vorher im Bootloader-Modus befunden hat
+  bool busy = false;   // Flag, ob die MCU ST32F im Bootloader-Modus beschäftigt ist; sperrt Buttons und Encoder
+  bool fwOk = false; // Flag, ob die Firmware intakt ist
+  bool fpgaOk = false; // Flag, ob die FPGA-Konfiguration intakt ist
+  bool sdPresent = false; // Flag, ob eine SD-Karte vorhanden ist
+} bootloaderFlags;
+
+// Bit 0: FW OK, 
+// Bit 1: FPGA ok, 
+// Bit 2: SD card present
+// Bit 6: Bootloader active
+// Bit 7: Bootloader busy (Bootloader is currently processing)
+struct bootloaderInfo_bits {
+  uint8_t FW_OK : 1;
+  uint8_t FPGA_OK : 1;
+  uint8_t SD_present : 1;
+  uint8_t reserved : 3;
+  uint8_t BL_active : 1;
+  uint8_t BL_busy : 1;
+};
+
+// Union of single byte and bitfield for bootloader info
+union {
+  uint8_t byte;
+  struct bootloaderInfo_bits bits;
+} bootloaderInfo;
 
 // Bei mehr als 127 Menüpunkten müssen die Datentypen in menuEntryType angepasst werden
 enum {
@@ -359,6 +470,10 @@ struct {
   bool reloadExtended = false;
   bool reconnect = false;
   bool uploadEnded = false;
+  bool backToMenu = false;
+  bool bootloaderEnter = false; // vom I2C-Task angefordert (TWI_ESPCMD_BLSTART), wird in loop() ausgeführt
+  bool bootloaderExit = false;  // vom I2C-Task angefordert (TWI_ESPCMD_BLEXIT), wird in loop() ausgeführt
+  uint16_t wifiBootloader = TWI_BLMENU_NONE; // initial value
 } requestSema; // Struktur für den aktuellen Befehl, der über I2C empfangen oder gesendet wird
 
 // Zähler, wird bei jedem vom HX3 empfangenen Edit-Array erhöht. Die Webseiten fragen ihn per
@@ -383,7 +498,7 @@ void saveCredentials() {
   EEPROM.put(500, SETTINGS_VALIDFLAG);
   EEPROM.commit();
   EEPROM.end();
-  Serial.println(F("Save Credentials to EEPROM"));
+  Serial.println(F("GV: Save Credentials"));
 }
 
 /* Load WLAN credentials from "EEPROM" or use predefined strings */
@@ -394,7 +509,7 @@ void loadCredentials() {
   if (validFlag == SETTINGS_VALIDFLAG) {
     EEPROM.get(0, settings);
     EEPROM.end();
-    Serial.println(F("Load Credentials from EEPROM"));
+    Serial.println(F("GV: Load Credentials"));
   } else {
     EEPROM.end();
     saveCredentials(); // vorbelegte Werte speichern
@@ -612,7 +727,7 @@ void setParamValue(int16_t param, uint16_t value) {
     hx3EditArray[param] = value;
     if (param < 272) { 
       // Knobs, Tabs & Drawbars only
-      editArrayRev++; // Webseiten per Polling informieren, dass sich ein Wert geändert hat
+      editArrayRev = editArrayRev + 1; // Webseiten per Polling informieren, dass sich ein Wert geändert hat
       requestSema.redrawOrgan = true;
     }
   } else if (param >= 2000 && param <= 2099) {

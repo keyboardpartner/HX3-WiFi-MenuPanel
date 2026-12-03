@@ -36,6 +36,7 @@ void saveSpeaker();
 void saveDefaults();
 void enterPresetName();
 void enterScreenSaver();
+void saveScreenSaver();
 void bootloaderCmd();
 void requestBoardInfo();
 void enterBootloader();
@@ -258,7 +259,7 @@ const menuEntryType MenuItems[214] PROGMEM = {
   {"Preset Name", -1, -1, -1, &enterPresetName, NULL, tm_button, 0, 1, 0},  // Idx 201
   {"Preset Init", -1, -1, -1, NULL, NULL, tm_button, 0, 1, 0},  // Idx 202
   {"LED Dimmer", -1, -1, 495, NULL, NULL, tm_pot, 0, 15, 0},  // Idx 203
-  {"Screen Saver", -1, -1, EDIT_IDX_SCREENSAVER, NULL, &enterScreenSaver, tm_numeric, 0, 4, 0},  // Idx 204
+  {"Screen Saver", -1, -1, EDIT_IDX_SCREENSAVER, NULL, &saveScreenSaver, tm_numeric, 0, 4, 0},  // Idx 204
   {"WiFi Mode", -1, -1, EDIT_IDX_WIFIMODE, NULL, &saveWifi, tm_wifimode, 0, 2, 0},  // Idx 205
   {"Board Info", -1, -1, -1, &requestBoardInfo, NULL, tm_button, -1, -1, 0},  // Idx 206
   {"Reset/Reboot", -1, -1, -1, NULL, &resetAll, tm_button, -1, -1, 0},  // Idx 207
@@ -283,13 +284,33 @@ const String Msg[] = {"FCK TRMP", "FCK AFD"};
 
 // ------------------------------------------------------------------------------
 
-
 void getMenuEntry(menuEntryType* entry, uint16_t index) {
   // einen Menüpunkt aus PROGMEM lesen und lokal in currentMenuEntry speichern, 
   // damit wir die Werte daraus verwenden können
   if (index >= MENU_ITEMCOUNT) return;
   memcpy_P(entry, &MenuItems[index], sizeof(menuEntryType));
 }
+
+void getActiveItem() {
+  if (currentMenuState == s_inmainmenu) {
+    activeMenuItem = mainMenuItem; // Aktuell ausgewähltes Menü-Item speichern, bevor es geändert wird
+  } else if (currentMenuState == s_insubmenu) {
+    activeMenuItem = mainMenuItems[mainMenuItem].submenuStart + subMenuProperties[mainMenuItem].itemIndex; // Aktuell ausgewähltes Menü-Item speichern, bevor es geändert wird
+  }
+  getMenuEntry(&currentMenuEntry, activeMenuItem); // Aktuelle Menü-Entry-Daten in globalen Variablen aktualisieren
+}
+
+void getSubMenuItemIfAssigned() {
+  // Hilfsfunktion, um bei einem Menüpunkt mit zugeordnetem Untermenü direkt ins Untermenü zu wechseln, z.B. nach einem Button-Click
+  if (currentMenuEntry.submenuStart >= 0) {
+    currentMenuState = s_insubmenu; // Ins Untermenü wechseln, wenn im Hauptmenü
+  } else {
+    currentMenuState = s_inmainmenu;
+  }
+  getActiveItem(); // Aktuelle Menü-Entry-Daten in globalen Variablen aktualisieren
+}
+
+// ------------------------------------------------------------------------------
 
 void initMainMenuItems() {
   // Hauptmenu aus PROGMEM lesen und lokal in tempMenuArr speichern, 
@@ -367,6 +388,17 @@ void refreshMainPage(bool dimmed = false) {
   redrawOrgan();
 }
 
+void refreshMainPageAndBackground() {
+  if (DISPLAY_H == 142) {
+    drawBMP("/background142.bmp", 0, 0);
+  // } else if (DISPLAY_H == 170) {
+  //   drawBMP("/background170.bmp", 0, 0);
+  } else {  
+    drawBMP("/background240.bmp", 0, 0);
+  }
+  refreshMainPage(false);
+}
+
 void displayMainPage() {
   // nach Message oder beim Start aufzurufen
   msgTimeoutActive = false; // Flag zurücksetzen
@@ -422,7 +454,7 @@ void changeValue(menuEntryType *entry, int16_t delta) {
     if (newValue < entry->menuValueMin) newValue = entry->menuValueMin;
     if (newValue > entry->menuValueMax) newValue = entry->menuValueMax;
     hx3EditArray[entry->editArrayIdx] = newValue; // Beispiel: Rückgabe eines Werts aus einem Array
-    editArrayRev++; // Webseiten per Polling informieren, dass sich ein Wert geändert hat
+    editArrayRev = editArrayRev + 1; // Webseiten per Polling informieren, dass sich ein Wert geändert hat
     // Bei Presets, Voices, Orgel- und Speaker-Modellen Array neu anfordern,
     // damit die Anzeige aktualisiert wird
     switch (entry->editArrayIdx) {
@@ -474,18 +506,36 @@ void changeValue(menuEntryType *entry, int16_t delta) {
 // line_color can be used to set the color of the text when displaying the value
 // delta represents the change from the rotary encoder (e.g. +1 or -1) that can be used to calculate the new value.
 
-void enterBootloader() {
-  spi_xc_binarycmd(8300, 0x0A, 150); // Reset to Bootloader Menu an HX3 senden
-  BtnMenuStatus = TWI_BLMENU_BUSY;
-  refreshMainPage(true); // dimmed
+void exitBootloader();
+
+// Setup the bootloader menu with the specified item, 
+// also used by server requests to enter the bootloader menu.
+// blmenu_Item represents the bootloader menu item 
+// TWI_BLMENU_STARTMENU..TWI_BLMENU_EXIT to activate.
+void setupBootloadMenu(uint16_t blmenu_Item) {
+  endScreensaver();
   mainMenuItem = BOOTLOAD_MENU;
   activeMenuItem = BOOTLOAD_MENU_START; // Setze das aktive Menü auf den Start des Bootloader-Menüs
   getMenuEntry(&currentMenuEntry, activeMenuItem); // Aktuelle Menü-Entry-Daten in globalen Variablen aktualisieren
   getSubMenuItems(mainMenuItem); // Submenü-Strings basierend auf der Auswahl im Hauptmenü aktualisieren
-  activeMenuItem = mainMenuItems[mainMenuItem].submenuStart + subMenuProperties[mainMenuItem].itemIndex;
+  activeMenuItem = mainMenuItems[mainMenuItem].submenuStart 
+                 + subMenuProperties[mainMenuItem].itemIndex 
+                 + blmenu_Item - TWI_BLMENU_STARTMENU;
   currentMenuState = s_insubmenu;
-  // selectSubMenu(0);
+  bootloaderFlags.wasActive = true;
+  bootloaderFlags.active = true;
+  bootloaderFlags.busy = false;
   setMainDimmedState(false); // Hauptfenster wieder auf normale Helligkeit setzen
+  drawMainMenu(mainMenuItem);
+  drawSubMenuEntries(subMenuProperties[mainMenuItem].startLine, 
+    subMenuProperties[mainMenuItem].itemCount, 
+    blmenu_Item - TWI_BLMENU_STARTMENU);
+  drawSmallMessage("Bootloader", "started", TFT_YELLOW);
+}
+
+void setupBootloaderStart() {
+  spi_xc_binarycmd(8300, 0x0A, 150); // Reset to Bootloader Menu an HX3 senden
+  BtnMenuStatus = TWI_BLMENU_BUSY;
   if (DISPLAY_H == 142) {
     drawBMP("/background142.bmp", 0, 0);
   // } else if (DISPLAY_H == 170) {
@@ -493,19 +543,14 @@ void enterBootloader() {
   } else {  
     drawBMP("/background240.bmp", 0, 0);
   }
-  bootloaderActive = true;
-  bootloaderBusy = false;
-  drawMainMenu(mainMenuItem);
-  drawSubmenuSelect(mainMenuItem, 0);
-  drawBootloaderMessagepanel("Bootloader", "started");
-  encoder.waitReleased(0);
-  BtnMenuStatus = TWI_BLMENU_STARTFDU;
+  setupBootloadMenu(TWI_BLMENU_STARTMENU);
 }
 
-void exitBootloader() {
-  // spi_xc_setcmd(XCMD_DONE); // Done Command an HX3 senden
-  bootloaderActive = false;
-  bootloaderBusy = false;
+void setupBootloaderEnd() {
+  dfUploadEnd();
+  bootloaderFlags.active = false;
+  bootloaderFlags.wasActive = false;
+  bootloaderFlags.busy = false;
   drawMsg("Bootloader done", "Exit to Firmware", DB_INFO);
   delay(1000);
   encoder.waitReleased(0);
@@ -516,13 +561,24 @@ void exitBootloader() {
   BtnMenuStatus = TWI_BLMENU_NONE; // Setze den Status auf None nach dem Verlassen des Bootloaders
 }
 
+
+void enterBootloader() {
+  // Enter Bootloader Menu
+  requestSema.bootloaderEnter = true;
+ }
+
+void exitBootloader() {
+  // Exit Bootloader Menu
+  // spi_xc_setcmd(XCMD_DONE); // Done Command an HX3 senden
+}
+
 void bootloaderCmd() {
+  // wird ansonsten vom TWI-Handler behandelt
   DPRINTF("bootloaderCmd called, activeMenuItem=");
   DPRINTLN(activeMenuItem);
+  BtnMenuStatus = (activeMenuItem - BOOTLOAD_MENU_START + TWI_BLMENU_STARTMENU);
   if (activeMenuItem == BOOTLOAD_EXIT) {
     exitBootloader();
-  } else {
-    // encoder.waitReleased(0);
   }
 }
 
@@ -602,30 +658,85 @@ void saveSystemInits() {
   displayMainPage();
 }
 
-void enterScreenSaver() { 
-  settings.screenSaver = hx3EditArray[currentMenuEntry.editArrayIdx]; // Aktuellen Bildschirmschoner-Modus aus dem Edit-Array Dummy (496) lesen
-  encoder.waitReleased(0);
-  saveCredentials(); // WiFi-Einstellungen speichern, damit sie nach einem Neustart erhalten bleiben
+#ifdef ENABLE_SCREENSAVER
+static uint8_t screensaverMode = 0;          // beim Start aus settings.screenSaver übernommen
+static uint32_t screensaverLastStep = 0;     // millis() des letzten Schritts
+static uint16_t screensaverStepMs = 20;      // Mindestabstand zwischen zwei Schritten
+#endif
+
+// Startet den in settings.screenSaver gewählten Bildschirmschoner, kehrt sofort zurück.
+// Weitergeführt wird er von screenSaverDispatch() in loop().
+void startScreenSaver() {
   #ifdef ENABLE_SCREENSAVER
-  screenSaverInit();
-  switch (settings.screenSaver) {
+  screensaverMode = settings.screenSaver;
+  screensaverStepMs = 20;
+  switch (screensaverMode) {
     case 1:
-      starField() ;
+      sf_start();
       break;
     case 2:
-      gameOfLife();
+      gl_start();
+      screensaverStepMs = GEN_DELAY;
       break;
     case 3:
-      mandelbrot();
+      mb_start();
+      screensaverStepMs = 0; // so schnell wie möglich, jeweils nur eine Spalte pro Schritt
       break;
     case 4:
-      analogClock();
+      ac_start();
       break;
     default:
-      break;
+      return; // kein Bildschirmschoner gewählt
   }
+  screensaverLastStep = millis();
+  screensaverEndRequest = false;
+  screensaverActive = true;
   #endif
-  displayMainPage();
+}
+
+void saveScreenSaver() {
+  drawMsgTimeout("Screen Saver", "mode saved", MSG_DISPLAY_TIME, DB_INFO_OK);
+  settings.screenSaver = hx3EditArray[currentMenuEntry.editArrayIdx]; // Aktuellen Bildschirmschoner-Modus aus dem Edit-Array Dummy (496) lesen
+  saveCredentials(); // WiFi-Einstellungen speichern, damit sie nach einem Neustart erhalten bleiben
+  startScreenSaver();
+  if (!screensaverActive) displayMainPage(); // kein Bildschirmschoner gestartet
+}
+
+// Wird in loop() aufgerufen:
+// - beendet einen aktiven Bildschirmschoner auf Anforderung (endScreensaver()) und zeichnet die Hauptseite neu
+// - führt einen aktiven Bildschirmschoner um einen Schritt weiter
+// - startet den Bildschirmschoner, wenn screensaverTimeout ms lang keine Bedienung erfolgte
+void screenSaverDispatch() {
+  #ifdef ENABLE_SCREENSAVER
+  if (screensaverEndRequest) {
+    screensaverEndRequest = false;
+    if (screensaverActive) {
+      screensaverActive = false;
+      requestSema.backToMenu = true;
+    }
+    lastUserInputTime = millis();
+    return;
+  }
+
+  if (screensaverActive) {
+    if (millis() - screensaverLastStep < screensaverStepMs) return;
+    screensaverLastStep = millis();
+    switch (screensaverMode) {
+      case 1: sf_step(); break;
+      case 2: gl_step(); break;
+      case 3: mb_step(); break;
+      case 4: ac_step(); break;
+    }
+    return;
+  }
+
+  if (encoder.getButtons()) lastUserInputTime = millis(); // gedrückte Taste zählt als Bedienung
+  if (settings.screenSaver == 0 || bootloaderFlags.active || bootloaderFlags.busy || msgTimeoutActive) {
+    lastUserInputTime = millis(); // Timer läuft nur, wenn der Bildschirmschoner erlaubt ist
+    return;
+  }
+  if (millis() - lastUserInputTime >= screensaverTimeout) startScreenSaver();
+  #endif
 }
 
 void requestBoardInfo() { 

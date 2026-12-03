@@ -11,10 +11,18 @@
 
 <body class="panel-page">
 	<div class="panel">
+			<nav class="panel-links">
+				<span class="tab current">Start Page</span>
+				<a class="tab" href="/upper.html">Upper Manual</a>
+				<a class="tab" href="/lower.html">Lower Manual</a>
+				<a class="tab" href="/pedal.html">Pedal</a>
+				<a class="tab" href="/params.html">HX3 Parameters</a>
+				<a class="tab" href="/boardinfo.html">Board Info</a>
+			</nav>
 		<div class="panel-header">
 			<img src="logo.gif" alt="logo" />
 			<div>
-				<h1 id="h1_msg">FPGA Uploader 0.01</h1>
+				<h1 id="h1_msg">FPGA Uploader 0.91</h1>
 				<p>WIFI interface settings and file management</p>
 				%BL_WARNING%
 			</div>
@@ -56,15 +64,9 @@
 				<div class="form-control">
 					<button class="btn btn-red btn-wide" onclick="location.href='/update'">Update WIFI</button>
 					<button class="btn btn-red" onclick="location.href='/reset'">Reset</button>
+					<span class="status-err" id="ota-unavailable" style="display:none;">Warning: OTA firmware update is not available in this firmware (single program partition). Update via USB.</span>
 				</div>
 			</div>
-		</section>
-
-		<section class="panel-section">
-			<h2>Directory <small>of WIFI I/F Internal Memory</small></h2>
-			<table>
-				%DIRECTORY%
-			</table>
 		</section>
 
 		<section class="panel-section">
@@ -91,18 +93,41 @@
 			</form>
 		</section>
 
-		<nav class="panel-links">
-			<span class="btn current">Start Page</span>
-			<a class="btn" href="/upper.html">Upper Manual</a>
-			<a class="btn" href="/lower.html">Lower Manual</a>
-			<a class="btn" href="/pedal.html">Pedal</a>
-			<a class="btn" href="/params.html">HX3 Parameters</a>
-			<a class="btn" href="/boardinfo.html">Board Info</a>
-		</nav>
+		<section class="panel-section">
+			<h2>Bootloader <small>commands for the HX3 device</small></h2>
+			<div class="btn-row">
+				<button class="btn btn-green" type="button" onclick="bootloaderCmd('dfu')">Start DFU</button>
+				<button class="btn" type="button" onclick="bootloaderCmd('failsafe_fw')">Failsafe FW</button>
+				<button class="btn" type="button" onclick="bootloaderCmd('failsafe_fpga')">Failsafe FPGA</button>
+				<button class="btn" type="button" onclick="bootloaderCmd('sdcard')">SD Card Update</button>
+				<button class="btn btn-red" type="button" onclick="bootloaderCmd('exit')">Exit Bootloader</button>
+				<span class="status-msg" id="bl-msg"></span>
+			</div>
+		</section>
 
+		<section class="panel-section">
+			<h2>Directory <small>of WIFI I/F Internal Memory</small></h2></h2>
+			<table>
+				%DIRECTORY%
+			</table>
+		</section>
 	</div>
 
 	<script>
+		function bootloaderCmd(cmd) {
+			const msg = document.getElementById('bl-msg');
+			fetch('/bootloadercmd?cmd=' + encodeURIComponent(cmd))
+				.then(r => {
+					if (!r.ok) throw new Error('HTTP ' + r.status);
+					msg.textContent = 'Sent.';
+					setTimeout(() => { msg.textContent = ''; }, 2000);
+				})
+				.catch(err => {
+					msg.textContent = 'Command failed.';
+					console.error('bootloaderCmd error:', err);
+				});
+		}
+
 		function scanWifi() {
 			const btn = document.getElementById('scan_btn');
 			const sel = document.getElementById('ssid_select');
@@ -189,6 +214,10 @@
 			}
 			if (p.get('df_bootloader') === '1') {
 				document.getElementById('upload-df-bootloader').style.display = 'inline';
+				history.replaceState(null, '', '/');
+			}
+			if (p.get('ota_unavailable') === '1') {
+				document.getElementById('ota-unavailable').style.display = 'inline';
 				history.replaceState(null, '', '/');
 			}
 		})();

@@ -11,44 +11,49 @@
 #include "twi_msg.h"
 #include "dataflash.h"
 
-typedef struct
-{
-  const char *mnemonic;
-  uint16_t index;
-} MnemonicPair;
-
-const MnemonicPair mnemonicPairs[] = {
-    {"STR", 255}, // Status Request 255
-    {"IDN", 254}, // Identify Version number 254
-    {"VAL", 0},   // 0..9999
-    {"NOP", 0},
-};
-
 // -----------------------------------------------------------------------------
 // Parser: Wert holen
 // -----------------------------------------------------------------------------
 
-void parseGetValue(uint16_t index)
-{
+void parseGetValue(uint16_t index) {
   // Hier können die Werte für die GET-Kommandos zurückgegeben werden, z.B. über Serial.print()
-  if (index <= 3)
-  {
+  if (index <= 3) {
     uint32_t spi_result = spi_read32(index);
     Serial.print(spi_result);
     Serial.print(" [");
     Serial.print(spi_result, HEX);
     Serial.println("]");
-  }
-  else if (index >= 1000)
-  {
+  } else if (index >= 1000) {
     int16_t resp = spi_xc_binaryreq(index); // Sende Binary Request an MCU
     Serial.println(resp);
-  }
-  else
-  {
+  } else {
     uint8_t new_status;
     switch (index)
     {
+    case 100:
+      Serial.print(F("WiFi STATUS: "));
+      Serial.print(WiFi.status());
+      Serial.print(" (");
+      Serial.print(WiFi.RSSI());
+      Serial.print(F(" dBm) IP: "));
+      Serial.println(WiFi.localIP());
+      break;
+    case 101:
+      if (WiFi.status() == WL_CONNECTED)  WiFi.disconnect(true);
+      Serial.println(F("WiFi disconnected."));
+      break;
+    case 102:
+      wifi_connect_sta(false); // without scan
+      requestSema.backToMenu = true;
+      break;
+    case 103:
+      wifi_connect_sta(true); // with scan
+      requestSema.backToMenu = true; // not dimmed 
+      break;
+    case 104:
+      wifi_connect_ap();
+      requestSema.backToMenu = true; // not dimmed 
+      break;
     case 247:
       new_status = spi_xc_getstatus();
       spi_print_status(new_status);
@@ -56,7 +61,6 @@ void parseGetValue(uint16_t index)
     case 400:
       showDirectory();
       break;
-
 #ifdef DEBUG_SPI_TESTS
     case 500:
       spi_xc_requestEditArray();
@@ -119,6 +123,15 @@ void parseGetValue(uint16_t index)
       spi_xc_setcmd(XCMD_BUS_TO_MCU);
       DPRINTLNF("Done.");
       break;
+
+    case 800: // print all bootloaderFlags
+      Serial.printf("bootloaderFlags.active: %d\n", bootloaderFlags.active);
+      Serial.printf("bootloaderFlags.wasActive: %d\n", bootloaderFlags.wasActive);
+      Serial.printf("bootloaderFlags.busy: %d\n", bootloaderFlags.busy);
+      Serial.printf("bootloaderFlags.fwOk: %d\n", bootloaderFlags.fwOk);
+      Serial.printf("bootloaderFlags.fpgaOk: %d\n", bootloaderFlags.fpgaOk);
+      Serial.printf("bootloaderFlags.sdPresent: %d\n", bootloaderFlags.sdPresent);
+      break;
     case 998:
       ESP.restart();
       break;
@@ -132,28 +145,6 @@ void parseGetValue(uint16_t index)
       break;
     }
   }
-}
-
-void parseGetValueMnemonic(const char *mnemonic, uint8_t offset)
-{
-  // convert mnemonic to uppercase for case-insensitive comparison
-  char upperMnemonic[16];
-  size_t i;
-  for (i = 0; i < sizeof(upperMnemonic) - 1 && mnemonic[i] != '\0'; i++)
-  {
-    upperMnemonic[i] = toupper(mnemonic[i]);
-  }
-  upperMnemonic[i] = '\0';
-  // Search for the mnemonic in the mnemonicPairs array and call parseGetValue with the corresponding index
-  for (size_t i = 0; i < sizeof(mnemonicPairs) / sizeof(MnemonicPair); i++)
-  {
-    if (strcmp(upperMnemonic, mnemonicPairs[i].mnemonic) == 0)
-    {
-      parseGetValue(mnemonicPairs[i].index + offset);
-      return;
-    }
-  }
-  Serial.println("/ Invalid mnemonic");
 }
 
 // -----------------------------------------------------------------------------
@@ -203,43 +194,16 @@ void parseSetValue(uint16_t index, uint32_t value)
   }
 }
 
-void parseSetValueMnemonic(const char *mnemonic, uint8_t offset, uint32_t value)
-{
-  // convert mnemonic to uppercase for case-insensitive comparison
-  char upperMnemonic[16];
-  size_t i;
-  for (i = 0; i < sizeof(upperMnemonic) - 1 && mnemonic[i] != '\0'; i++)
-  {
-    upperMnemonic[i] = toupper(mnemonic[i]);
-  }
-  upperMnemonic[i] = '\0';
-  // Search for the mnemonic in the mnemonicPairs array and call parseSetValue with the corresponding index
-  for (size_t i = 0; i < sizeof(mnemonicPairs) / sizeof(MnemonicPair); i++)
-  {
-    if (strcmp(upperMnemonic, mnemonicPairs[i].mnemonic) == 0)
-    {
-      parseSetValue(mnemonicPairs[i].index + offset, value);
-      return;
-    }
-  }
-  Serial.println("/ Invalid mnemonic");
-}
-
 typedef struct
 {
-  char firstMnemonic[8];   // Optional: Ein kurzer String zur Identifikation des Kommandos
-  char secondMnemonic[16]; // Optional: Ein kurzer String zur Identifikation des Wertes
   uint16_t first;          // Erster Wert, z.B. Index oder Parameter
-  uint8_t first_offset;    // Optional: Offset für den ersten Wert wenn Mnemonic genutzt wird, z.B. "EDT 5 = 1234" könnte Index 1005 ansprechen
   uint32_t second;         // Optional: Zweiter Wert, z.B. Wert zum Setzen
-  bool firstIsMnemonic;    // Gibt an, ob der erste Wert als Mnemonic interpretiert werden soll
-  bool secondIsMnemonic;   // Gibt an, ob der zweite Wert als Mnemonic interpretiert werden soll
   bool hasSecond;
 } ParseResult;
 
 ParseResult parseCommand(const char *input)
 {
-  ParseResult result = {{0}, {0}, 0, 0, 0, false, false, false};
+  ParseResult result = {0, 0, false};
   if (input == NULL || input[0] == '\0')
   {
     return result;
@@ -253,10 +217,9 @@ ParseResult parseCommand(const char *input)
     index++;
   }
 
-  // Parse first value (number or mnemonic)
+  // Parse first value (number)
   if (isdigit(input[index]))
   {
-    // Parse as number
     uint16_t firstNum = 0;
     while (input[index] != '\0' && isdigit(input[index]))
     {
@@ -264,37 +227,6 @@ ParseResult parseCommand(const char *input)
       index++;
     }
     result.first = firstNum;
-    result.firstIsMnemonic = false;
-  }
-  else if (isalpha(input[index]))
-  {
-    // Parse as mnemonic
-    int mnemonicIndex = 0;
-    while (input[index] != '\0' && isalnum(input[index]) &&
-           mnemonicIndex < sizeof(result.firstMnemonic) - 1)
-    {
-      result.firstMnemonic[mnemonicIndex++] = input[index++];
-    }
-    result.firstMnemonic[mnemonicIndex] = '\0';
-    result.firstIsMnemonic = true;
-
-    // Skip whitespace after mnemonic
-    while (input[index] == ' ' || input[index] == '\t')
-    {
-      index++;
-    }
-
-    // Check for optional offset (number after mnemonic, e.g., "EDT 5")
-    if (isdigit(input[index]))
-    {
-      uint8_t offsetNum = 0;
-      while (input[index] != '\0' && isdigit(input[index]))
-      {
-        offsetNum = offsetNum * 10 + (input[index] - '0');
-        index++;
-      }
-      result.first_offset = offsetNum;
-    }
   }
 
   // Skip whitespace before delimiter
@@ -315,10 +247,9 @@ ParseResult parseCommand(const char *input)
       index++;
     }
 
-    // Parse second value (number or mnemonic)
+    // Parse second value (number)
     if (isdigit(input[index]))
     {
-      // Parse as number
       uint32_t secondNum = 0;
       while (input[index] != '\0' && isdigit(input[index]))
       {
@@ -326,19 +257,6 @@ ParseResult parseCommand(const char *input)
         index++;
       }
       result.second = secondNum;
-      result.secondIsMnemonic = false;
-    }
-    else if (isalpha(input[index]))
-    {
-      // Parse as mnemonic
-      int mnemonicIndex = 0;
-      while (input[index] != '\0' &&
-             isalnum(input[index]) && mnemonicIndex < sizeof(result.secondMnemonic) - 1)
-      {
-        result.secondMnemonic[mnemonicIndex++] = input[index++];
-      }
-      result.secondMnemonic[mnemonicIndex] = '\0';
-      result.secondIsMnemonic = true;
     }
   }
 
@@ -349,7 +267,7 @@ void checkSerialCommand()
 {
   static char buffer[64] = {0};
   static int bufferIndex = 0;
-  ParseResult result = {{0}, {0}, 0, 0, 0, false, false, false};
+  ParseResult result = {0, 0, false};
 
   while (Serial.available())
   {
@@ -371,27 +289,11 @@ void checkSerialCommand()
         bufferIndex = 0;
         if (result.hasSecond)
         {
-          if (result.firstIsMnemonic)
-          {
-            // Handle first value as mnemonic with optional offset
-            parseSetValueMnemonic(result.firstMnemonic, result.first_offset, result.second);
-          }
-          else
-          {
-            parseSetValue(result.first, result.second);
-          }
+          parseSetValue(result.first, result.second);
         }
         else
         {
-          if (result.firstIsMnemonic)
-          {
-            // Handle first value as mnemonic with optional offset
-            parseGetValueMnemonic(result.firstMnemonic, result.first_offset);
-          }
-          else
-          {
-            parseGetValue(result.first);
-          }
+          parseGetValue(result.first);
         }
       }
       return;

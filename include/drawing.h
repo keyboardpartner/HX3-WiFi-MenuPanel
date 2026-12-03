@@ -305,6 +305,9 @@ void drawBMP(const char *filename, int16_t x, int16_t y) {
         // Push the pixel row to screen, pushImage will crop the line if needed
         // y is decremented as the BMP image is drawn bottom up
         tft.pushImage(x, y--, w, 1, (uint16_t*)lineBuffer);
+        if (row % 10 == 0) {
+          yield(); // Allow background tasks to run every 10 rows
+        }
       }
       tft.setSwapBytes(oldSwapBytes);
       DPRINT("BMP loaded in "); 
@@ -369,7 +372,7 @@ uint16_t organSlidercolors[9] = {
 
 // Draws a representation of main B3 organ tabs and drawbar sliders
 void drawOrgan(int32_t x, int32_t y, int32_t w, int32_t h, int manual_select) {
-  if (bootloaderActive) return; // Don't draw main organ if bootloader is active
+  if (bootloaderFlags.active) return; // Don't draw main organ if bootloader is active
   uint32_t scale_x_100 = (100*w)/150; // Skalierung basierend auf der definierten Breite der Orgelbox
   uint32_t scale_y_100 = (100*h)/84; // Skalierung basierend auf der definierten Höhe der Orgelbox
   canvas.createSprite(w, h);
@@ -445,7 +448,7 @@ void drawOrgan(int32_t x, int32_t y, int32_t w, int32_t h, int manual_select) {
 
 // statt Submenü-Anzeige wird die linke Box im Main-Menü für die Anzeige des Obermanuals genutzt
 void drawMainOrgan() {
-  if (bootloaderActive) return; // Don't draw main organ if bootloader is active
+  if (bootloaderFlags.active) return; // Don't draw main organ if bootloader is active
   // Header für linke Orgel-Box im Main-Menü, überschreibt auch alte Submenü-Anzeige
   canvas.createSprite(MENU_W, MENU_LINE_H);
   // entry->displayType = tm_preset;
@@ -719,10 +722,9 @@ void drawValue(menuEntryType* entry, int16_t x, int16_t y, int16_t w, int16_t h)
 }
 
 
-void drawBootloaderMessagepanel(const char *message1, const char *message2) {
+void drawSmallMessage(const char *message1, const char *message2, uint16_t text_color = TFT_YELLOW) {
   uint16_t center_x = VALUEBOX_W/2;
   uint16_t center_y = VALUEBOX_H/2;
-  uint16_t text_color = TFT_YELLOW;
   canvas.createSprite(VALUEBOX_W, VALUEBOX_H);
   canvas.drawRect(0, 0, VALUEBOX_W, VALUEBOX_H, borderColor);
   canvas.fillRectVGradient(1, 1, VALUEBOX_W - 2, VALUEBOX_H - 2, gradientStartColor, gradientEndColor);
@@ -818,6 +820,73 @@ void drawMsgTimeout(String message1, String message2, int duration, DialogBoxTyp
   // Restore screen content
   // tft.pushRect(x0, y0, MSGBOX_W, MSGBOX_H, screenbuf);
   // delete[] screenbuf; // Free the screen buffer memory
+}
+
+// refreshMainPage() ist in menu_items.h definiert (das drawing.h einbindet), hier nur vorab deklariert.
+// Der Standardwert des Parameters steht bei der Definition.
+void refreshMainPage(bool dimmed);
+
+// Wird in loop() aufgerufen: zeichnet die zuletzt angeforderte Meldung (vom I2C-Master oder vom Webserver).
+// Die Anforderung legen queueDraw()/queueSmallMessage() aus beliebigen Tasks ab, siehe global_vars.h.
+void handleDrawRequest() {
+  if (!twiDrawPending) return;
+  TwiDrawRequest req;
+  portENTER_CRITICAL(&twiDrawMux);
+  req = twiDrawRequest;
+  twiDrawPending = false;
+  portEXIT_CRITICAL(&twiDrawMux);
+
+  switch (req.cmd) {
+  case TWI_ESPCMD_DRAW_BLBOX: // Bootloader-Box rechts anzeigen
+    drawSmallMessage(req.line1, req.line2);
+    break;
+  case TWI_ESPCMD_DRAW_INFOMSG: // Meldung mit Timeout
+  case TWI_ESPCMD_DRAW_REQMSG:
+  case TWI_ESPCMD_DRAW_ERRMSG:
+    refreshMainPage(true);
+    drawMsgTimeout(req.line1, req.line2, req.number, (DialogBoxType)(req.cmd - TWI_ESPCMD_DRAW_INFOMSG));
+    break;
+
+  case TWI_ESPCMD_DRAW_FWRECOVER:
+    drawSmallMessage("Firmware", "recover");
+    break;
+  case TWI_ESPCMD_DRAW_FPGARECOVER:
+    drawSmallMessage("FPGA", "recover");
+    break;
+  case TWI_ESPCMD_DRAW_SDLOAD:
+    drawSmallMessage("SD Card", "Update");
+    break;
+  case TWI_ESPCMD_DRAW_SDERR:
+    drawSmallMessage("SD Card", "Error");
+    break;
+  case TWI_ESPCMD_DRAW_UNPACK:
+    drawSmallMessage("Unpacking", "");
+    break;
+  case TWI_ESPCMD_DRAW_WIFI_RCVD:
+    drawSmallMessage("WiFi", "received");
+    break;
+  case TWI_ESPCMD_DRAW_UNPACK_NUM: {
+    char number_str[6];
+    snprintf(number_str, sizeof(number_str), "%u", req.number);
+    drawSmallMessage("Unpacking", number_str);
+    break;
+  }
+  case TWI_ESPCMD_DRAW_DFU:
+    drawSmallMessage("DFU", "active");
+    break;
+  case TWI_ESPCMD_DRAW_DFU_RCVD:
+    drawSmallMessage("DFU", "received");
+    break;
+  case TWI_ESPCMD_DRAW_DONE:
+    drawSmallMessage("Done.", "");
+    break;
+  case TWI_ESPCMD_BLERR_FPGA:
+    drawMsg("FPGA", "corrupted!", DB_ERROR);
+    break;
+  case TWI_ESPCMD_BLERR_FW:
+    drawMsg("Firmware", "corrupted!", DB_ERROR);
+    break;
+  }
 }
 
 // #############################################################################

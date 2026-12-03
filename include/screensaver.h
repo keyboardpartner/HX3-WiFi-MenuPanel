@@ -19,25 +19,44 @@ uint32_t targetTime = 0;                    // for next 1 second timeout
 uint8_t hh=0, mm=0, ss=0, ss_old = 99;  // Get H, M, S from compile time
 
 bool initial = 1;
-#define CLOCK_RADIUS 80
-#define HOUR_LEN 45
-#define MIN_LEN 60
-#define SEC_LEN 70
+#ifdef NV3007_DRIVER
+  // NV3007 specific clock dimensions, 142 px height
+  #define CLOCK_RADIUS 80
+  #define HOUR_LEN 45
+  #define MIN_LEN 60
+  #define SEC_LEN 70
+#else
+  // larger clock for 240 px height displays
+  #define CLOCK_RADIUS 110
+  #define HOUR_LEN 60
+  #define MIN_LEN 80
+  #define SEC_LEN 95
+#endif
 
-static uint8_t conv2d(const char* p) {
-  uint8_t v = 0;
-  if ('0' <= *p && *p <= '9')
-    v = *p - '0';
-  return 10 * v + *++p - '0';
+// static uint8_t ac_conv2d(const char* p) {
+//   uint8_t v = 0;
+//   if ('0' <= *p && *p <= '9')
+//     v = *p - '0';
+//   return 10 * v + *++p - '0';
+// }
+
+// Systemzeit holen und in lokale Zeit (inkl. Zeitzone/Sommerzeit laut TZ) wandeln.
+// Die Systemuhr wird von SNTP im Hintergrund nachgeführt, ein struct tm dagegen nicht, 
+// daher bei jedem Zugriff neu berechnen.
+static void ac_clockReadTime(struct tm &t) {
+  time(&now);
+  localtime_r(&now, &t);
 }
 
-void analogClock() {
-  time(&now);
-  timeinfo = localtime(&now);
+static struct tm ac_tm; // lokale Zeit, wird bei jedem Schritt neu aus der Systemuhr berechnet
 
-  hh = timeinfo->tm_hour;
-  mm = timeinfo->tm_min;  
-  ss = timeinfo->tm_sec;
+void ac_start() {
+  ac_clockReadTime(ac_tm);
+  hh = ac_tm.tm_hour;
+  mm = ac_tm.tm_min;
+  ss = ac_tm.tm_sec;
+  initial = 1;   // Zeiger beim Start neu zeichnen, nicht mit Koordinaten des letzten Aufrufs
+  ss_old = 99;
 
   tft.fillScreen(TFT_CHARCOAL);
   // Draw clock face
@@ -67,15 +86,15 @@ void analogClock() {
     if(i==0 || i==180 || i==90 || i==270) tft.fillCircle(x0, yy0, 3, TFT_WHITE);
   }
   tft.fillCircle(DISPLAY_CENTER_X, DISPLAY_CENTER_Y, 3, TFT_WHITE);
-  targetTime = millis() + 1000; 
-  
-  while (!encoder.getButtons()) {
-    delay(10);
-    getLocalTime(timeinfo);
-    ss = timeinfo->tm_sec;
-    if (ss_old != ss) {
-      hh = timeinfo->tm_hour;
-      mm = timeinfo->tm_min;  
+}
+
+// Ein Schritt der Uhr, wird regelmäßig aus loop() aufgerufen, zeichnet nur bei Sekundenwechsel
+void ac_step() {
+  ac_clockReadTime(ac_tm);
+  ss = ac_tm.tm_sec;
+  if (ss_old != ss) {
+      hh = ac_tm.tm_hour;
+      mm = ac_tm.tm_min;  
       ss_old = ss;
       // Pre-compute hand degrees, x & y coords for a fast screen update
       sdeg = ss*6;                  // 0-59 -> 0-354
@@ -107,7 +126,6 @@ void analogClock() {
       tft.drawLine(omin_x, omin_y, DISPLAY_CENTER_X, DISPLAY_CENTER_Y, TFT_WHITE);
       tft.drawLine(osec_x, osec_y, DISPLAY_CENTER_X, DISPLAY_CENTER_Y, TFT_RED);
       tft.fillCircle(DISPLAY_CENTER_X, DISPLAY_CENTER_Y, 3, TFT_RED);
-    }
   }
 }
 
@@ -121,13 +139,12 @@ void analogClock() {
 
 const uint16_t MAX_ITERATION = 300; // Nombre de couleurs
 
-void drawJulia(float c_r, float c_i, float zoom) {
-  tft.setCursor(0,0);
+// Zeichnet die Spalten xFrom bis xTo (absteigend) mit Spiegelung, Bildschirmmitte als Symmetriepunkt
+void mb_drawJulia(float c_r, float c_i, float zoom, int16_t xFrom, int16_t xTo) {
   float new_r = 0.0, new_i = 0.0, old_r = 0.0, old_i = 0.0;
   /* Pour chaque pixel en X */
-  for(int16_t x = DISPLAY_W/2 - 1; x >= 0; x--) { // Rely on inverted symmetry
+  for(int16_t x = xFrom; x >= xTo; x--) { // Rely on inverted symmetry
     /* Pour chaque pixel en Y */
-    if (encoder.getButtons()) break;
     for(uint16_t y = 0; y < DISPLAY_H; y++) {      
       old_r = 1.5 * (x - DISPLAY_CENTER_X) / (0.5 * zoom * DISPLAY_W);
       old_i = (y - DISPLAY_CENTER_Y) / (0.5 * zoom * DISPLAY_H);
@@ -154,12 +171,20 @@ void drawJulia(float c_r, float c_i, float zoom) {
   }
 }
 
-void mandelbrot() {
-  static float zoom = 1;
-  while (!encoder.getButtons()) {
-    drawJulia(-0.8,+0.1561, zoom);
-    zoom *= 1.5;
-    if (zoom > 100) zoom = 1;
+static float mb_zoom = 1;
+static int16_t mb_x = DISPLAY_W/2 - 1; // nächste zu zeichnende Spalte
+
+void mb_start() {
+  mb_x = DISPLAY_W/2 - 1;
+}
+
+// Ein Schritt: eine Spalte zeichnen, danach Zoom erhöhen, sobald das Bild fertig ist
+void mb_step() {
+  mb_drawJulia(-0.8, +0.1561, mb_zoom, mb_x, mb_x);
+  if (--mb_x < 0) {
+    mb_x = DISPLAY_W/2 - 1;
+    mb_zoom *= 1.5;
+    if (mb_zoom > 100) mb_zoom = 1;
   }
 }
 
@@ -172,59 +197,59 @@ void mandelbrot() {
 #define GRIDY DISPLAY_H / CELLXY
 #define GEN_DELAY 20
 //Current grid
-uint8_t grid[GRIDX][GRIDY];
+uint8_t gl_grid[GRIDX][GRIDY];
 //The new grid for the next generation
-uint8_t newgrid[GRIDX][GRIDY];
+uint8_t gl_newgrid[GRIDX][GRIDY];
 //Number of generations
 #define NUMGEN 600
 
 //Initialise LIFE Grid
-void initGrid(void) {
+void gl_initGrid(void) {
   for (int16_t x = 0; x < GRIDX; x++) {
     for (int16_t y = 0; y < GRIDY; y++) {
-      newgrid[x][y] = 0;
+      gl_newgrid[x][y] = 0;
       if (x == 0 || x == GRIDX - 1 || y == 0 || y == GRIDY - 1) {
-        grid[x][y] = 0;
+        gl_grid[x][y] = 0;
       } else {
         if (random(3) == 1)
-          grid[x][y] = 1;
+          gl_grid[x][y] = 1;
         else
-          grid[x][y] = 0;
+          gl_grid[x][y] = 0;
       }
     }
   }
 }
 
 // Check the Moore neighbourhood
-int getNumberOfNeighbors(int x, int y) {
-  return grid[x - 1][y] + grid[x - 1][y - 1] + grid[x][y - 1] + grid[x + 1][y - 1] + grid[x + 1][y] + grid[x + 1][y + 1] + grid[x][y + 1] + grid[x - 1][y + 1];
+int gl_getNumberOfNeighbors(int x, int y) {
+  return gl_grid[x - 1][y] + gl_grid[x - 1][y - 1] + gl_grid[x][y - 1] + gl_grid[x + 1][y - 1] + gl_grid[x + 1][y] + gl_grid[x + 1][y + 1] + gl_grid[x][y + 1] + gl_grid[x - 1][y + 1];
 }
 
-//Compute the CA. Basically everything related to CA starts here
-void computeCA() {
-  for (int16_t x = 1; x < GRIDX; x++) {
-    for (int16_t y = 1; y < GRIDY; y++) {
-      int neighbors = getNumberOfNeighbors(x, y);
-      if (grid[x][y] == 1 && (neighbors == 2 || neighbors == 3 )) {
-        newgrid[x][y] = 1;
+// Compute the CA. Basically everything related to CA starts here
+void gl_computeCA() {
+  for (int16_t x = 1; x < GRIDX-1; x++) {
+    for (int16_t y = 1; y < GRIDY-1; y++) {
+      int neighbors = gl_getNumberOfNeighbors(x, y);
+      if (gl_grid[x][y] == 1 && (neighbors == 2 || neighbors == 3 )) {
+        gl_newgrid[x][y] = 1;
       }
-      else if (grid[x][y] == 1)  newgrid[x][y] = 0;
-      if (grid[x][y] == 0 && (neighbors == 3)) {
-        newgrid[x][y] = 1;
+      else if (gl_grid[x][y] == 1)  gl_newgrid[x][y] = 0;
+      if (gl_grid[x][y] == 0 && (neighbors == 3)) {
+        gl_newgrid[x][y] = 1;
       }
-      else if (grid[x][y] == 0) newgrid[x][y] = 0;
+      else if (gl_grid[x][y] == 0) gl_newgrid[x][y] = 0;
     }
   }
 }
 
 
 //Draws the grid on the display
-void drawGrid(void) {
+void gl_drawGrid(void) {
   uint16_t color = TFT_WHITE;
   for (int16_t x = 1; x < GRIDX - 1; x++) {
     for (int16_t y = 1; y < GRIDY - 1; y++) {
-      if ((grid[x][y]) != (newgrid[x][y])) {
-        if (newgrid[x][y] == 1) color = TFT_MEDGREY; //random(0xFFFF);
+      if ((gl_grid[x][y]) != (gl_newgrid[x][y])) {
+        if (gl_newgrid[x][y] == 1) color = TFT_MEDGREY; //random(0xFFFF);
         else color = 0;
         tft.fillRect(CELLXY * x, CELLXY * y, CELLXY, CELLXY, color);
       }
@@ -232,32 +257,30 @@ void drawGrid(void) {
   }
 }
 
-void gameOfLife() {
-  //Display a simple splash screen
-  while (!encoder.getButtons()) {
-    tft.fillScreen(TFT_BLACK);
-    initGrid();
-    drawGrid();
-    //Compute generations
-    for (int gen = 0; gen < NUMGEN; gen++) {
-      computeCA();
-      drawGrid();
-      delay(GEN_DELAY);
-      for (int16_t x = 1; x < GRIDX-1; x++) {
-        for (int16_t y = 1; y < GRIDY-1; y++) {
-          grid[x][y] = newgrid[x][y];
-        }
-      }
-      if (encoder.getButtons()) break;
+static int gl_gen = 0; // aktuelle Generation
+
+void gl_start() {
+  tft.fillScreen(TFT_BLACK);
+  gl_initGrid();
+  gl_drawGrid();
+  gl_gen = 0;
+}
+
+// Ein Schritt: eine Generation berechnen und zeichnen, nach NUMGEN Generationen neu beginnen
+void gl_step() {
+  gl_computeCA();
+  gl_drawGrid();
+  for (int16_t x = 1; x < GRIDX-1; x++) {
+    for (int16_t y = 1; y < GRIDY-1; y++) {
+      gl_grid[x][y] = gl_newgrid[x][y];
     }
   }
+  if (++gl_gen >= NUMGEN) gl_start();
 }
 
 // #############################################################################
 // STARFIELD SCREENSAVER
 // #############################################################################
-
-
 
 // With 1024 stars the update rate is ~65 frames per second
 #define NSTARS 512
@@ -269,7 +292,7 @@ uint8_t sz[NSTARS] = {};
 uint8_t za, zb, zc, zx;
 
 // Fast 0-255 random number generator from http://eternityforest.com/Projects/rng.php:
-uint8_t rng()
+uint8_t sf_rng()
 {
   zx++;
   za = (za^zc^zx);
@@ -278,7 +301,7 @@ uint8_t rng()
   return zc;
 }
 
-void drawPixelOutsideMenu(int16_t x, int16_t y, uint16_t color, bool checkMenuBoxes) {
+void sf_drawPixelOutsideMenu(int16_t x, int16_t y, uint16_t color, bool checkMenuBoxes) {
   if (checkMenuBoxes) {
     if (x >= MENU_LEFT && x <= MENU_LEFT + MENU_W && y >= MENU_TOP && y <= MENU_TOP + MENU_LINE_H) {
       return; // Pixel liegt im Menübereich, nicht zeichnen
@@ -296,7 +319,7 @@ void drawPixelOutsideMenu(int16_t x, int16_t y, uint16_t color, bool checkMenuBo
   tft.drawPixel(x, y, color);
 }
 
-void screenSaverInit() {
+void sf_Init() {
   za = random(256);
   zb = random(256);
   zc = random(256);
@@ -305,21 +328,20 @@ void screenSaverInit() {
   // tft.setTextColor(TFT_WHITE, TFT_BLACK);
   // tft.setTextPadding(50);
   // tft.setTextFont(2);
-  initGrid();
 }
 
-void starFieldUpdate(bool checkMenuBoxes) {
+void sf_dUpdate(bool checkMenuBoxes) {
   uint8_t spawnDepthVariation = 255;
   for(int i = 0; i < NSTARS; ++i)  {
     if (sz[i] <= 1) {
-      sx[i] = DISPLAY_CENTER_X - 120 + rng();
-      sy[i] = DISPLAY_CENTER_Y - 120 + rng();
+      sx[i] = DISPLAY_CENTER_X - 120 + sf_rng();
+      sy[i] = DISPLAY_CENTER_Y - 120 + sf_rng();
       sz[i] = spawnDepthVariation--;
     } else {
       int old_screen_x = ((int)sx[i] - DISPLAY_CENTER_X) * 256 / sz[i] + DISPLAY_CENTER_X;
       int old_screen_y = ((int)sy[i] - DISPLAY_CENTER_Y) * 256 / sz[i] + DISPLAY_CENTER_Y;
       // This is a faster pixel drawing function for occasions where many single pixels must be drawn
-      drawPixelOutsideMenu(old_screen_x, old_screen_y, TFT_BLACK, checkMenuBoxes);
+      sf_drawPixelOutsideMenu(old_screen_x, old_screen_y, TFT_BLACK, checkMenuBoxes);
       sz[i] -= 2;
       if (sz[i] > 1) {
         int screen_x = ((int)sx[i] - DISPLAY_CENTER_X) * 256 / sz[i] + DISPLAY_CENTER_X;
@@ -328,7 +350,7 @@ void starFieldUpdate(bool checkMenuBoxes) {
         if (screen_x >= 0 && screen_y >= 0 && screen_x < DISPLAY_W && screen_y < DISPLAY_H) {
           uint8_t r, g, b;
           r = g = b = 255 - sz[i];
-          drawPixelOutsideMenu(screen_x, screen_y, tft.color565(r,g,b), checkMenuBoxes);
+          sf_drawPixelOutsideMenu(screen_x, screen_y, tft.color565(r,g,b), checkMenuBoxes);
         } else
           sz[i] = 0; // Out of screen, die.
       }
@@ -336,14 +358,12 @@ void starFieldUpdate(bool checkMenuBoxes) {
   }
 }
 
-void starField() {
-  while (!encoder.getButtons()) {
-    // unsigned long t0 = micros();
-    starFieldUpdate(false);
-    // unsigned long t1 = micros();
-    // Calculate frames per second
-    // tft.drawNumber(1.0/((t1 - t0)/1000000.0), 10, 10);
-    delay(20);
-  }
+void sf_start() {
+  sf_Init();
+}
+
+// Ein Schritt: alle Sterne um einen Frame weiterbewegen
+void sf_step() {
+  sf_dUpdate(false);
 }
 #endif

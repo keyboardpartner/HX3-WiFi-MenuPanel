@@ -1,0 +1,8 @@
+# 4 MB flash with OTA: two 1.5625 MB application slots, 832 KB LittleFS
+# Not in use yet. To use: board_build.partitions = partitions_ota.csv in platformio.ini and enable USE_OTA in global_vars.h
+# Name,   Type, SubType, Offset,   Size,     Flags
+nvs,      data, nvs,     0x9000,   0x5000,
+otadata,  data, ota,     0xe000,   0x2000,
+app0,     app,  ota_0,   0x10000,  0x190000,
+app1,     app,  ota_1,   0x1A0000, 0x190000,
+spiffs,   data, spiffs,  0x330000, 0xD0000,

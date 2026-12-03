@@ -46,6 +46,7 @@ void init_FPGAcomm() {
   // FPGA Communication Pins
   pinMode(ESP_RS, OUTPUT);
   pinMode(ESP_DS, OUTPUT);
+  pinMode(ESP_SCK, OUTPUT);
   _RS_OFF;
   _DS_OFF;
   hspi = new SPIClass(HSPI);
@@ -138,11 +139,13 @@ void spi_sendLEDs(uint8_t led_state) {
   hspi->beginTransaction(spiSettings);
   hspi->transfer(~led_state);
   hspi->endTransaction();
-  digitalWrite(ESP_595_STROBE, HIGH); // Strobe HIGH, um die Daten zu übernehmen
-  digitalWrite(ESP_SCK, LOW); // SCK LOW, um die Daten zu übernehmen
-  delayMicroseconds(1); // Kurze Verzögerung, damit der Strobe erkannt
-  digitalWrite(ESP_SCK, HIGH); // SCK HIGH
-  digitalWrite(ESP_595_STROBE, LOW); // Strobe LOW
+  // Zum Übernehmen der Daten braucht der 74HC595 eine SCK-Flanke bei aktivem Strobe.
+  // Dazu wird ein Dummy-Byte über HSPI gesendet (digitalWrite auf SCK ist ab Core 3.x nicht mehr erlaubt).
+  digitalWrite(ESP_595_STROBE, HIGH);
+  hspi->beginTransaction(spiSettings);
+  hspi->transfer(0x00);
+  hspi->endTransaction();
+  digitalWrite(ESP_595_STROBE, LOW);
 }
 
 #endif //FPGA_CONFIG_H
