@@ -4,25 +4,28 @@
 
 ### Approach for a web- and GUI-based Menu Panel with ESP32 and 320x240 color TFT display for the HX3 electronic organ (FPGA based)
 
-Replaces older design with 16x2 LCD text display. Communicates through SPI with STM32 firmware and through TWI/I2C with STM32 bootloader. Due to restrictions of  STM32 bootloader, communication is very basic here (reports menu status, menu position and encoder button press only), while the firmware can exchange HX3 commands or large chunks of data (array contents, update data) through FPGA FIFOs.
+Replaces older design with 16x2 LCD text display. Communicates through SPI with STM32 firmware with very fast data transfers and through TWI/I2C with STM32 bootloader and offers a comprehensive GUI. Creates web pages for basic control and editable parameter lists, an upload page for easy firmware/FPGA updates via browser.
 
-### TODO (all done, see "Status" below):
 
- * Split Web page "panel.html" into three similar pages for upper (upper.html), lower (lower.html) manual and (new) pedal (pedal.html), all using style.css and the three-column design from panel.html, leaving room for additions.
- * upper.html keeps sliders (="drawbars"), switches, "Save to Preset" button/number input and buttons for "Upper Voice Presets".
- * upper.html should show current preset number (from hx3EditArray[268]) as defaul value.
- * lower.html keeps sliders (="drawbars") and buttons for "lower Voice Presets".
- * pedal.html gets 12 "Pedal Voice Presets" buttons, but has only 5 sliders: "16", "16H", "8", "8H" (brown) and "Sustain" (grey).
- * Instead of "HX3 User Panel", add links to "Upper Manual", "Lower Manual" and "Pedal" on each page, including index.html.
- * On each "Upper Manual", "Lower Manual" and "Pedal", create a button "Save Voice".
- * Add/modify handlers in server.h accordingly, replacing "server.on("/setpanel"..) with handlers for upper, lower and pedal pages. I will add functionality later.
- * If in doubt, ask. 
+Due to restrictions of STM32 bootloader, communication is very basic here (reports menu status, menu position and encoder button press only), while the firmware can exchange HX3 commands or large chunks of data (array contents, update data) through FPGA FIFOs.
 
 ### Status
 
 **Web pages (data/)**
+ * Index page allows upload of firmware/FPGA/preset etc. files directly to HX3 device without use of HX3 Manager
+ * Index page allows upload of web pages, parameter lists and style sheets to ESP32 WiFi interface
 
-<img src="pics/Upper%20Manual.png">
+<img src="pics/FPGA%20Uploader.png" width="480">
+
+ * Simple user interface for basic control of upper, lower and pedal manuals
+
+<img src="pics/Upper%20Manual.png" width="480">
+
+ * 10 Paramater lists with all editable HX3 parameters including organ and speaker setup
+ * Parameter lists may contain numeric, slider, switch and bitfield controls
+ * Drop-down menus and help text not supported yet
+
+<img src="pics/HX3%20Edit%20Board%20Params.png" width="480">
 
  * All pages use the single stylesheet `style.css` (`style.css.gz` must be regenerated after every change, the server prefers the `.gz` file). `panel.css` and `panel.html` are gone.
  * `index.html` (with logo), `params.html`, `upper.html`, `lower.html`, `pedal.html` share the "panel" look: `.panel`, `.panel-header`, `.panel-section`, `.btn`, link bar `li.panel-links` (current page bold/unlinked).
@@ -32,13 +35,13 @@ Replaces older design with 16x2 LCD text display. Communicates through SPI with 
  * `params.html`: loading banner (`.wait-banner`) instead of changing the heading; error banner if loading fails. Param description lines in `params_N.txt` must not contain `;` (it is the field separator, a stray one breaks the JSON).
  * Pages poll `/get*_json?cached=1` every 500 ms and refresh when `rev` changes (paused while tab hidden or a slider is being dragged).
 
-**Firmware (include/)**
+**ESP32 Firmware (include/)**
  * `server.h`: routes `/upper.html`, `/lower.html`, `/pedal.html`; JSON `/getupper_json`, `/getlower_json`, `/getpedal_json` (`?cached=1` = no SPI read, returns last values plus `rev`); set handlers `/setupper`, `/setlower`, `/setpedal` (shared helper `panelSetValues()`, with index range checks); `/setpresetupr`, `/setpresetlwr`, `/setpresetped`; `/savepreset`; stubs `/saveupper`, `/savelower`, `/savepedal`.
  * `editArrayRev` (global_vars.h) is incremented when a full edit array arrives (`XRESP_EDIT_ARR`), in `setParamValue()` (single parameter changes from HX3/MIDI) and in `changeValue()` of the menu system, so the web pages follow changes made on the device.
 
 **Open points / considerations**
- * `PEDAL_PRESET_IDX = 271` in server.h is a guess (analogous to 269 upper / 270 lower), marked TODO. Verify. - DONE!
- * "Save Voice" handlers for upper, lower and pedal are stubs, functionality still to be added.
+ * `PEDAL_PRESET_IDX = 271` in server.h is a guess (analogous to 269 upper / 270 lower), marked TODO.  - DONE!
+ * "Save Voice" handlers for upper, lower and pedal are stubs, functionality still to be added. - DONE!
  * Other local writers of `hx3EditArray` in menu_items.h (preset/voice/organ/speaker handlers, ~lines 500-560) do not bump `editArrayRev`. Probably not needed, as the HX3 answers with a full edit array (which does), but check if displayed values ever show up late. - OK
  * Polling interval (500 ms) is fine for now; could be slowed down, or polled faster only after a click, if several browsers are open. - OK
  * `data_raw/style.css` is an old copy of the previous style.css and was not updated. - OK
