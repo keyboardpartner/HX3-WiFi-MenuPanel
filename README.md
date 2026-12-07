@@ -4,14 +4,13 @@
 
 ### Approach for a web- and GUI-based Menu Panel with ESP32 and color TFT display for the HX3 electronic organ (FPGA based)
 
-Uses the TFT_eSPI framework. Evironments for 320x240, 320x170 (ST7789) and 428x142 (NV3007) color TFTs available. Place files from supplied /tft_driver/NV3007_DRIVER in the appropriate locations in .pio/libdeps/hx3_esp32_nv3007/TFT_eSPI directory of your project 
-when using [env:hx3_esp32_nv3007] Platformio environment setting.
+Uses the [TFT_eSPI framework from Bodmer](https://github.com/Bodmer/TFT_eSPI/). Evironments for 320x240, 320x170 (ST7789) and 428x142 (NV3007) color TFTs available. TFT_eSPI does not offer a built-in driver for the newer NV3007 display. Place files from supplied in /tft_driver/NV3007_DRIVER directory in the appropriate locations in .pio/libdeps/hx3_esp32_nv3007/TFT_eSPI directory of your project when using **[env:hx3_esp32_nv3007]** Platformio environment setting.
 
-Replaces older design with legacy 16x2 text-only LCD. Communicates through SPI with STM32 firmware with very fast data transfers and through TWI/I2C with STM32 bootloader and offers a comprehensive GUI, using the same controls (encoder knob, up/down buttons) as the old HX3 MenuPanel. It will fit in any HX3 MIDI Expander ("Plexi"); a special version with a wide, narrow TFT is planned for other installations.
+Replaces older design with legacy 16x2 text-only LCD. Communicates through SPI with STM32 firmware with very fast data transfers and through TWI/I2C with STM32 bootloader and offers a comprehensive GUI, using the same controls (encoder knob, up/down buttons) as the old HX3 MenuPanel. It will fit in any HX3 MIDI Expander ("Plexi"); a special version with a wide, narrow TFT (NV3007) is planned for other installations. Both use the same PCB, available soon.
 
-Due to restrictions of STM32 bootloader, communication is very basic here (reports menu status, menu position and encoder button press only and displays messages), while the main firmware can exchange HX3 commands or large chunks of data (array contents, update data) through a dedicated FPGA FIFO, available from FPGA version #02112026 and up.
+Due to restrictions of STM32 bootloader, communication is very basic in **Bootloader Mode** (reports menu status, menu position and encoder button press only and displays messages), while the main firmware can exchange HX3 commands or large chunks of data (array contents, update data) through a dedicated FPGA FIFO, available from FPGA version #02112026 and up.
 
-Requires a new STM32 Bootloader (version 1.21 and up) installed on the mainboard MCU. This can only be done in factory or by use of an ST-Link compatible programmer.
+Requires a new STM32 Bootloader (version 1.21 and up) installed on the mainboard MCU, otherwise updates are not possible. Installation of bootloader can only be done in factory or by use of an ST-Link compatible programmer.
 
 ### Development Status
 
