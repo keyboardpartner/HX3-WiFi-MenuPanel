@@ -32,6 +32,10 @@ The HX3 WiFi MenuPanel creates web pages for basic control, editable parameter l
  * Parameter lists may contain numeric, slider, switch and bitfield controls
  * Drop-down menus and help text not supported yet
 
+**Board Info page**
+ * Displays all firmware versions and serial/licence numbers
+ * Allows entering new licences stored on mainboard
+
 <img src="pics/HX3%20Edit%20Board%20Params.png" width="480">
 
  * All pages use the single stylesheet `style.css` (`style.css.gz` must be regenerated after every change, the server prefers the `.gz` file). `panel.css` and `panel.html` are gone.
