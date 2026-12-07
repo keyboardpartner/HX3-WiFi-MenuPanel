@@ -25,6 +25,8 @@ The HX3 WiFi MenuPanel creates web pages for basic control, editable parameter l
 
 **Manual pages**
  * Simple user interface for basic control of upper, lower and pedal manuals
+ * Preset buttons show active voice preset 0..11
+ * "Save Voice" button stores active voice preset on mainboard
 
 <img src="pics/Upper%20Manual.png" width="600">
 
@@ -35,10 +37,11 @@ The HX3 WiFi MenuPanel creates web pages for basic control, editable parameter l
 
 **Board Info page**
  * Displays all firmware versions and serial/licence numbers
- * Allows entering new licences stored on mainboard
+ * Allows entering new licences to be stored on mainboard
 
 <img src="pics/HX3%20Edit%20Board%20Params.png" width="480">
 
+**ESP32 LittleFS files (data/)**
  * All pages use the single stylesheet `style.css` (`style.css.gz` must be regenerated after every change, the server prefers the `.gz` file). `panel.css` and `panel.html` are gone.
  * `index.html` (with logo), `params.html`, `upper.html`, `lower.html`, `pedal.html` share the "panel" look: `.panel`, `.panel-header`, `.panel-section`, `.btn`, link bar `li.panel-links` (current page bold/unlinked).
  * `upper.html`: Vibrato switches (left), upper drawbars + presets + "Save Voice" (middle), percussion, vibrato mode rotary, "Save to Preset" + number input (right). The number input shows `hx3EditArray[268]`; "Save to Preset" saves the overall preset (`/savepreset`), "Save Voice" is separate.
