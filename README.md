@@ -4,14 +4,18 @@
 
 ### Approach for a web- and GUI-based Menu Panel with ESP32 and 320x240 color TFT display for the HX3 electronic organ (FPGA based)
 
-Replaces older design with 16x2 LCD text display. Communicates through SPI with STM32 firmware with very fast data transfers and through TWI/I2C with STM32 bootloader and offers a comprehensive GUI. Creates web pages for basic control and editable parameter lists, an upload page for easy firmware/FPGA updates via browser.
+Replaces older design with 16x2 LCD text display. Communicates through SPI with STM32 firmware with very fast data transfers and through TWI/I2C with STM32 bootloader and offers a comprehensive GUI, using the same controls (encoder knob, up/down buttons) as the old HX3 MenuPanel. It will fit in any HX3 MIDI Expander ("Plexi"); a special version with a wide, narrow TFT is planned for other installations.
 
+Due to restrictions of STM32 bootloader, communication is very basic here (reports menu status, menu position and encoder button press only and displays messages), while the main firmware can exchange HX3 commands or large chunks of data (array contents, update data) through a dedicated FPGA FIFO, available from FPGA version #02112026 and up.
 
-Due to restrictions of STM32 bootloader, communication is very basic here (reports menu status, menu position and encoder button press only), while the firmware can exchange HX3 commands or large chunks of data (array contents, update data) through FPGA FIFOs.
+Requires a new STM32 Bootloader (version 1.21 and up) installed on the mainboard MCU. This can only be done in factory or by use of an ST-Link compatible programmer.
 
 ### Status
 
 **Web pages (data/)**
+
+The HX3 WiFi MenuPanel creates web pages for basic control, editable parameter lists, and an upload page for easy firmware/FPGA updates via browser. All pages may be accessed through access point or router with any browser or mobile device.
+
  * Index page allows upload of firmware/FPGA/preset etc. files directly to HX3 device without use of HX3 Manager
  * Index page allows upload of web pages, parameter lists and style sheets to ESP32 WiFi interface
 
@@ -19,7 +23,7 @@ Due to restrictions of STM32 bootloader, communication is very basic here (repor
 
  * Simple user interface for basic control of upper, lower and pedal manuals
 
-<img src="pics/Upper%20Manual.png" width="480">
+<img src="pics/Upper%20Manual.png" width="600">
 
  * 10 Paramater lists with all editable HX3 parameters including organ and speaker setup
  * Parameter lists may contain numeric, slider, switch and bitfield controls
