@@ -21,6 +21,9 @@ Replaces older design with 16x2 LCD text display. Communicates through SPI with 
 ### Status
 
 **Web pages (data/)**
+
+<img src="pics/Upper%20Manual.png">
+
  * All pages use the single stylesheet `style.css` (`style.css.gz` must be regenerated after every change, the server prefers the `.gz` file). `panel.css` and `panel.html` are gone.
  * `index.html` (with logo), `params.html`, `upper.html`, `lower.html`, `pedal.html` share the "panel" look: `.panel`, `.panel-header`, `.panel-section`, `.btn`, link bar `li.panel-links` (current page bold/unlinked).
  * `upper.html`: Vibrato switches (left), upper drawbars + presets + "Save Voice" (middle), percussion, vibrato mode rotary, "Save to Preset" + number input (right). The number input shows `hx3EditArray[268]`; "Save to Preset" saves the overall preset (`/savepreset`), "Save Voice" is separate.
