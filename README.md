@@ -1,5 +1,7 @@
 # HX3 WiFi MenuPanel
 
+<img src="/pics/wifi_esp_00.jpg" width="800">
+
 ### Approach for a web- and GUI-based Menu Panel with ESP32 and 320x240 color TFT display for the HX3 electronic organ (FPGA based)
 
 Replaces older design with 16x2 LCD text display. Communicates through SPI with STM32 firmware and through TWI/I2C with STM32 bootloader. Due to restrictions of  STM32 bootloader, communication is very basic here (reports menu status, menu position and encoder button press only), while the firmware can exchange HX3 commands or large chunks of data (array contents, update data) through FPGA FIFOs.
