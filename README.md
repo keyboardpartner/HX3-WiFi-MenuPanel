@@ -2,9 +2,12 @@
 
 <img src="/pics/wifi_esp_00.jpg" width="800">
 
-### Approach for a web- and GUI-based Menu Panel with ESP32 and 320x240 color TFT display for the HX3 electronic organ (FPGA based)
+### Approach for a web- and GUI-based Menu Panel with ESP32 and color TFT display for the HX3 electronic organ (FPGA based)
 
-Replaces older design with 16x2 LCD text display. Communicates through SPI with STM32 firmware with very fast data transfers and through TWI/I2C with STM32 bootloader and offers a comprehensive GUI, using the same controls (encoder knob, up/down buttons) as the old HX3 MenuPanel. It will fit in any HX3 MIDI Expander ("Plexi"); a special version with a wide, narrow TFT is planned for other installations.
+Uses the TFT_eSPI framework. Evironments for 320x240, 320x170 (ST7789) and 428x142 (NV3007) color TFTs available. Place files from supplied /tft_driver/NV3007_DRIVER in the appropriate locations in .pio/libdeps/hx3_esp32_nv3007/TFT_eSPI directory of your project 
+when using [env:hx3_esp32_nv3007] Platformio environment setting.
+
+Replaces older design with legacy 16x2 text-only LCD. Communicates through SPI with STM32 firmware with very fast data transfers and through TWI/I2C with STM32 bootloader and offers a comprehensive GUI, using the same controls (encoder knob, up/down buttons) as the old HX3 MenuPanel. It will fit in any HX3 MIDI Expander ("Plexi"); a special version with a wide, narrow TFT is planned for other installations.
 
 Due to restrictions of STM32 bootloader, communication is very basic here (reports menu status, menu position and encoder button press only and displays messages), while the main firmware can exchange HX3 commands or large chunks of data (array contents, update data) through a dedicated FPGA FIFO, available from FPGA version #02112026 and up.
 
