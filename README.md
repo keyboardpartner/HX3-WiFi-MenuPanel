@@ -10,9 +10,10 @@ Due to restrictions of STM32 bootloader, communication is very basic here (repor
 
 Requires a new STM32 Bootloader (version 1.21 and up) installed on the mainboard MCU. This can only be done in factory or by use of an ST-Link compatible programmer.
 
-### Status
+### Development Status
 
 **Web pages (data/)**
+
 The HX3 WiFi MenuPanel creates web pages for basic control, editable parameter lists, and an upload page for easy firmware/FPGA updates via browser. All pages may be accessed through access point or router with any browser or mobile device.
 
 **Index page**
