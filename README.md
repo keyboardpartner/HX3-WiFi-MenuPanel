@@ -13,18 +13,21 @@ Requires a new STM32 Bootloader (version 1.21 and up) installed on the mainboard
 ### Status
 
 **Web pages (data/)**
-
 The HX3 WiFi MenuPanel creates web pages for basic control, editable parameter lists, and an upload page for easy firmware/FPGA updates via browser. All pages may be accessed through access point or router with any browser or mobile device.
 
- * Index page allows upload of firmware/FPGA/preset etc. files directly to HX3 device without use of HX3 Manager
- * Index page allows upload of web pages, parameter lists and style sheets to ESP32 WiFi interface
+**Index page**
+ * Allows upload of firmware/FPGA/preset etc. files directly to HX3 device without use of HX3 Manager
+ * Allows upload of web pages, parameter lists and style sheets to ESP32 WiFi interface
+ * Allows starting the mainboard bootloader for DFU and SD card updates as known from HX3 Manager
 
 <img src="pics/FPGA%20Uploader.png" width="480">
 
+**Manual pages**
  * Simple user interface for basic control of upper, lower and pedal manuals
 
 <img src="pics/Upper%20Manual.png" width="600">
 
+**Parameter pages**
  * 10 Paramater lists with all editable HX3 parameters including organ and speaker setup
  * Parameter lists may contain numeric, slider, switch and bitfield controls
  * Drop-down menus and help text not supported yet
