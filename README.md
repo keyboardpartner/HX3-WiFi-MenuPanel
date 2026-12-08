@@ -4,13 +4,19 @@
 
 ### Approach for a web- and GUI-based Menu Panel with ESP32 and color TFT display for the HX3 electronic organ (FPGA based)
 
-Uses the [TFT_eSPI framework from Bodmer](https://github.com/Bodmer/TFT_eSPI/). Evironments for 320x240, 320x170 (ST7789) and 428x142 (NV3007) color TFTs available. TFT_eSPI does not offer a built-in driver for the newer NV3007 display. Place files from supplied in /tft_driver/NV3007_DRIVER directory in the appropriate locations in .pio/libdeps/hx3_esp32_nv3007/TFT_eSPI directory of your project when using **[env:hx3_esp32_nv3007]** Platformio environment setting.
+Uses the [TFT_eSPI framework from Bodmer](https://github.com/Bodmer/TFT_eSPI/). Evironments for 320x240, 320x170 (ST7789) and 428x142 (NV3007) color TFTs available. TFT_eSPI does not offer a built-in driver for the newer NV3007 display, so place files from supplied in /tft_driver/NV3007_DRIVER directory in the appropriate locations in .pio/libdeps/hx3_esp32_nv3007/TFT_eSPI directory of your project when using **[env:hx3_esp32_nv3007]** Platformio environment setting.
 
 Replaces older design with legacy 16x2 text-only LCD. Communicates through SPI with STM32 firmware with very fast data transfers and through TWI/I2C with STM32 bootloader and offers a comprehensive GUI, using the same controls (encoder knob, up/down buttons) as the old HX3 MenuPanel. It will fit in any HX3 MIDI Expander ("Plexi"); a special version with a wide, narrow TFT (NV3007) is planned for other installations. Both use the same PCB, available soon.
 
-Due to restrictions of STM32 bootloader, communication is very basic in **Bootloader Mode** (reports menu status, menu position and encoder button press only and displays messages), while the main firmware can exchange HX3 commands or large chunks of data (array contents, update data) through a dedicated FPGA FIFO, available from FPGA version #02112026 and up.
+The HX3 WiFi MenuPanel requires a new STM32 Bootloader (version 1.21 and up) installed on the mainboard MCU, otherwise updates are not possible. Version #1.21 is still compatible with older LCD MenuPanels. Installation of bootloader (*HX37_bootloader.bin*) can only be done in factory or by use of an ST-Link compatible programmer. Update the FPGA (and FPGA failsafe) to #02112026 in the old-fashioned way (by SD Card or HX3 Manager) before connecting the HX3 WiFi MenuPanel. The DSP does not need a new bootloader or firmware; version x1.27 is OK.
 
-Requires a new STM32 Bootloader (version 1.21 and up) installed on the mainboard MCU, otherwise updates are not possible. Installation of bootloader can only be done in factory or by use of an ST-Link compatible programmer.
+### Functional Description
+
+In **Bootloader Mode**, communication to mainboard MCU is very basic (reports menu status, menu position and encoder button press through TWI status byte and displays messages sent by TWI) due to bootloader size restrictions. Also, a corrupted FPGA will not be functional, so it cannot be used for communications. When the ESP32 on HX3 WiFi MenuPanel detects the bootloader running, it switches to a minimal menu where only bootloeder functions can be obtained.
+
+On **updates via web browser**, the ESP32 will buffer incoming data to a dedicated region within the 64 Mbyte DSP flash, while the DSP is halted. **This terminates a USB MIDI connection.** The ESP32 converts non-DFU files (uploaded binary *.BIN* or *.DAT*) on-the-fly to valid DFU structures so they can be handled the same way. It provides a list where each file should be placed in FPGA flash (DFUDL = Device Firmware Update Data List). In case a new main firmware was uploaded, the bootloader is called so the STM32 MCU can flash itself. Other files (like wavesets or taperings) may not need the bootloader, so the main firmware continues when ESP32 unpacks the data from DSP flash to FPGA flash.
+
+In **normal operation**, communication is established through command/data FIFOs in FPGA using SPI (MCU STM32 is always master) available from FPGA version #02112026 and up. The main firmware can exchange HX3 commands or large chunks of data (array contents, update data) through dedicated FPGA FIFOs of 4096 Bytes each, one for MCU to ESP32 and one for ESP32 to ESP direction. As data transfers are very fast, a preset change will always transfer full edit array contents, so displayed data is always consistent.
 
 ### Development Status
 
