@@ -744,19 +744,17 @@ void init_server() {
       String cmd = request->getParam("cmd")->value();
       DPRINTF("SV: Bootloader cmd: ");
       DPRINTLN(cmd);
-      uint16_t blRequest;
-      if (cmd == "dfu") blRequest = TWI_BLMENU_STARTMENU;
-      else if (cmd == "failsafe_fw") blRequest = TWI_BLMENU_RESTORE_FW;
-      else if (cmd == "failsafe_fpga") blRequest = TWI_BLMENU_RESTORE_FPGA;
-      else if (cmd == "sdcard") blRequest = TWI_BLMENU_SDCARD_UPD;
-      else if (cmd == "exit") blRequest = TWI_BLMENU_EXIT;
+      if (cmd == "dfu") requestSema.twiBootloaderCmd = TWI_BLMENU_STARTMENU;
+      else if (cmd == "failsafe_fw") requestSema.twiBootloaderCmd = TWI_BLMENU_RESTORE_FW;
+      else if (cmd == "failsafe_fpga") requestSema.twiBootloaderCmd = TWI_BLMENU_RESTORE_FPGA;
+      else if (cmd == "sdcard") requestSema.twiBootloaderCmd = TWI_BLMENU_SDCARD_UPD;
+      else if (cmd == "exit") requestSema.twiBootloaderCmd = TWI_BLMENU_EXIT;
       else {
         request->send(400, "text/plain", "UNKNOWN CMD");
         return;
       }
-      requestSema.wifiBootloader = blRequest; // wird von der Bootloader-Auswertung abgeholt
       DPRINTF("SV: bootloaderRequest set to ");
-      DPRINTLN(blRequest);
+      DPRINTLN(requestSema.twiBootloaderCmd);
       request->send(200, "text/plain", "OK");
   });
 

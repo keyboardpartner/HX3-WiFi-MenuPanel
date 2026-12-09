@@ -44,7 +44,7 @@ void encoderCallback(int16_t delta) {
       case s_inmainmenu:
         mainMenuItem += delta;
         if (bootloaderFlags.active) {
-          mainMenuItem = BOOTLOAD_MENU; // keep within bootload menu range when bootload menu is active
+          mainMenuItem = MAIN_MENU_BL; // keep within bootload menu range when bootload menu is active
         } else {
           if (mainMenuItem < 0) mainMenuItem = 0;
           if (mainMenuItem >= MAIN_MENU_END) mainMenuItem = MAIN_MENU_END - 1; // except Bootloader menu
@@ -287,32 +287,34 @@ void loop() {
 
   // Set response status for TWI request
 
-  if ((requestSema.wifiBootloader >= TWI_BLMENU_STARTMENU) && (requestSema.wifiBootloader <= TWI_BLMENU_EXIT)) {
+  if ((requestSema.twiBootloaderCmd >= TWI_BLMENU_STARTMENU) && (requestSema.twiBootloaderCmd <= TWI_BLMENU_EXIT)) {
     endScreensaver(); //Bildschirmschoner beenden
-    if (requestSema.wifiBootloader == TWI_BLMENU_EXIT) {
+    if (requestSema.twiBootloaderCmd == TWI_BLMENU_EXIT) {
       requestSema.bootloaderExit = bootloaderFlags.active; // wird nur gesetzt, wenn der Bootloader aktiv ist
     } else {
+      // enter bootloader on other web page buttons
       if (!bootloaderFlags.active) {
         drawMsg("Please wait", "Rebooting", DB_INFO);
         // in blmenuToBootloaderCmd wird der entsprechende Bootloader-Befehl für das Menü-Item nachgeschlagen
-        spi_xc_binarycmd(8300, blmenuToBootloaderCmd[requestSema.wifiBootloader], 150); // Reset to Bootloader Menu an HX3 senden
+        spi_xc_binarycmd(8300, blmenuToBootloaderCmd[requestSema.twiBootloaderCmd], 150); // Reset to Bootloader Menu an HX3 senden
         delay(2000); // wait for reboot and BL active
         requestSema.bootloaderEnter = true;
       }
     }
-    BtnMenuStatus = requestSema.wifiBootloader | (1 << 4); // Tastendruck simulieren
+    BtnMenuStatus = requestSema.twiBootloaderCmd | (1 << 4); // Tastendruck simulieren
     delay(100); // Kurze Verzögerung, um den Bootloader-Request beim Master zu verarbeiten
-    BtnMenuStatus = requestSema.wifiBootloader; // ohne Button-Bit
-    requestSema.wifiBootloader = 0; // Flag zurücksetzen, damit der Bootloader-Request nicht erneut verarbeitet wird
-  } else if (activeMenuItem < BOOTLOAD_MENU_START) {
+    BtnMenuStatus = requestSema.twiBootloaderCmd; // ohne Button-Bit
+    requestSema.twiBootloaderCmd = 0; // Flag zurücksetzen, damit der Bootloader-Request nicht erneut verarbeitet wird
+  } else if (activeMenuItem < MENU_BLSTART) {
+    // Index not in bootloader menu
     BtnMenuStatus = TWI_BLMENU_NONE; 
     encoder.checkButtonsAutorepeat(500, 100, SAVE_TIMEOUT);
     bootloaderFlags.active = false;
     bootloaderFlags.wasActive = false;
-    requestSema.wifiBootloader = 0; // Flag zurücksetzen
+    requestSema.twiBootloaderCmd = 0; // Flag zurücksetzen
   } else {
-    // Index innerhalb Bootloader-Menüs, oberer Eintrag = TWI_BLMENU_STARTMENU
-    BtnMenuStatus = (activeMenuItem - BOOTLOAD_MENU_START + TWI_BLMENU_STARTMENU) | (encoder.checkButtons() << 4);
+    // Index in bootloader menu, top entry = TWI_BLMENU_STARTMENU
+    BtnMenuStatus = (activeMenuItem - MENU_BLSTART + TWI_BLMENU_STARTMENU) | (encoder.checkButtons() << 4);
   }
   // Vom Webserver angeforderte Aktionen ausführen, z.B. Neuzeichnen der Orgelgrafik oder Neustart des ESP32
   // Diese zeichnen auf dem Display und beenden daher einen aktiven Bildschirmschoner
@@ -367,6 +369,7 @@ void loop() {
     endScreensaver();
     if (screensaverEndRequest) screenSaverDispatch(); // Bildschirmschoner zuerst beenden, damit er die Meldung nicht überzeichnet
   }
+
   if (bootloaderFlags.active != bootloaderFlags.wasActive) {
     // Handle bootloader active state change if needed, in case we missed the transition
     if (bootloaderFlags.active) {
@@ -376,15 +379,16 @@ void loop() {
       // Bootloader just became inactive, not handled yet
       requestSema.bootloaderExit = true; // sets active and wasActive flags
     }
+    bootloaderFlags.wasActive = bootloaderFlags.active;
   }
 
   if (requestSema.bootloaderEnter) {
     requestSema.bootloaderEnter = false;
-    enterBootloader(); // sets active and wasActive flags
+    setupBootloaderStart();
   }
   if (requestSema.bootloaderExit) {
     requestSema.bootloaderExit = false;
-    exitBootloader(); // sets active and wasActive flags
+    setupBootloaderEnd(); // sets active and wasActive flags
   }
 
   if (requestSema.reset) {

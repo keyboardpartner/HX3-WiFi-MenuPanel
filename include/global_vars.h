@@ -473,7 +473,7 @@ struct {
   bool backToMenu = false;
   bool bootloaderEnter = false; // vom I2C-Task angefordert (TWI_ESPCMD_BLSTART), wird in loop() ausgeführt
   bool bootloaderExit = false;  // vom I2C-Task angefordert (TWI_ESPCMD_BLEXIT), wird in loop() ausgeführt
-  uint16_t wifiBootloader = TWI_BLMENU_NONE; // initial value
+  uint16_t twiBootloaderCmd = TWI_BLMENU_NONE; // initial value
 } requestSema; // Struktur für den aktuellen Befehl, der über I2C empfangen oder gesendet wird
 
 // Zähler, wird bei jedem vom HX3 empfangenen Edit-Array erhöht. Die Webseiten fragen ihn per

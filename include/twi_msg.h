@@ -116,16 +116,10 @@ void twi_interpret_rxdata() {
     break;
 
   case TWI_ESPCMD_BLSTART:
-    cancelDraw(); // Bootloader-Start baut die Anzeige komplett neu auf
-    requestSema.bootloaderExit = false;
-    requestSema.bootloaderEnter = true; // enterBootloader() wird in loop() ausgeführt
-    break;
-
   case TWI_ESPCMD_BLEXIT: // Message abschalten, Main Window anzeigen
+    cancelDraw(); // Bootloader-Start baut die Anzeige komplett neu auf
     bootloaderFlags.busy = false; // Bedienungs-Flag zurücksetzen, da der Bootloader nicht mehr aktiv ist
-    cancelDraw();
-    requestSema.bootloaderEnter = false;
-    requestSema.bootloaderExit = true; // exitBootloader() wird in loop() ausgeführt
+    requestSema.twiBootloaderCmd = cmd;
     break;
 
   case TWI_ESPCMD_RESET: // Wenn erstes Byte 0x5F ist, fordere einen Neustart des ESP32 an

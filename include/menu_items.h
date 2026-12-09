@@ -272,9 +272,9 @@ const menuEntryType MenuItems[214] PROGMEM = {
 };
 
 #define MAIN_MENU_END 20
-#define BOOTLOAD_MENU 20
-#define BOOTLOAD_MENU_START 209
-#define BOOTLOAD_EXIT 213
+#define MAIN_MENU_BL 20
+#define MENU_BLSTART 209
+#define MENU_BLEXIT 213
 #define MENU_ITEMCOUNT 214
 
 // ------------------------------------------------------------------------------
@@ -506,21 +506,19 @@ void changeValue(menuEntryType *entry, int16_t delta) {
 // line_color can be used to set the color of the text when displaying the value
 // delta represents the change from the rotary encoder (e.g. +1 or -1) that can be used to calculate the new value.
 
-void exitBootloader();
-
 // Setup the bootloader menu with the specified item, 
 // also used by server requests to enter the bootloader menu.
 // blmenu_Item represents the bootloader menu item 
 // TWI_BLMENU_STARTMENU..TWI_BLMENU_EXIT to activate.
 void setupBootloadMenu(uint16_t blmenu_Item) {
   endScreensaver();
-  mainMenuItem = BOOTLOAD_MENU;
-  activeMenuItem = BOOTLOAD_MENU_START; // Setze das aktive Menü auf den Start des Bootloader-Menüs
+  mainMenuItem = MAIN_MENU_BL;
+  activeMenuItem = MENU_BLSTART; // Setze das aktive Menü auf den Start des Bootloader-Menüs
   getMenuEntry(&currentMenuEntry, activeMenuItem); // Aktuelle Menü-Entry-Daten in globalen Variablen aktualisieren
   getSubMenuItems(mainMenuItem); // Submenü-Strings basierend auf der Auswahl im Hauptmenü aktualisieren
   activeMenuItem = mainMenuItems[mainMenuItem].submenuStart 
                  + subMenuProperties[mainMenuItem].itemIndex 
-                 + blmenu_Item - TWI_BLMENU_STARTMENU;
+                 + blmenu_Item - TWI_BLMENU_STARTMENU; // Adjust for bootloader menu start
   currentMenuState = s_insubmenu;
   bootloaderFlags.wasActive = true;
   bootloaderFlags.active = true;
@@ -534,6 +532,7 @@ void setupBootloadMenu(uint16_t blmenu_Item) {
 }
 
 void setupBootloaderStart() {
+  // executed in main loop context, not in ISR or server handler
   spi_xc_binarycmd(8300, 0x0A, 150); // Reset to Bootloader Menu an HX3 senden
   BtnMenuStatus = TWI_BLMENU_BUSY;
   if (DISPLAY_H == 142) {
@@ -543,10 +542,11 @@ void setupBootloaderStart() {
   } else {  
     drawBMP("/background240.bmp", 0, 0);
   }
-  setupBootloadMenu(TWI_BLMENU_STARTMENU);
+  setupBootloadMenu(TWI_BLMENU_STARTMENU); // Initialize bootloader menu with start item
 }
 
 void setupBootloaderEnd() {
+  // executed in main loop context, not in ISR or server handler
   dfUploadEnd();
   bootloaderFlags.active = false;
   bootloaderFlags.wasActive = false;
@@ -563,22 +563,22 @@ void setupBootloaderEnd() {
 
 
 void enterBootloader() {
-  // Enter Bootloader Menu
+  // Enter Bootloader Menu when inactive
   requestSema.bootloaderEnter = true;
  }
 
 void exitBootloader() {
-  // Exit Bootloader Menu
-  // spi_xc_setcmd(XCMD_DONE); // Done Command an HX3 senden
+  // Exit Bootloader Menu when active
+  requestSema.bootloaderExit = true;
 }
 
 void bootloaderCmd() {
   // wird ansonsten vom TWI-Handler behandelt
   DPRINTF("bootloaderCmd called, activeMenuItem=");
   DPRINTLN(activeMenuItem);
-  BtnMenuStatus = (activeMenuItem - BOOTLOAD_MENU_START + TWI_BLMENU_STARTMENU);
-  if (activeMenuItem == BOOTLOAD_EXIT) {
-    exitBootloader();
+  BtnMenuStatus = (activeMenuItem - MENU_BLSTART + TWI_BLMENU_STARTMENU);
+  if (activeMenuItem == MENU_BLEXIT) {
+    requestSema.bootloaderExit = true;
   }
 }
 
