@@ -154,6 +154,7 @@ void twi_interpret_rxdata() {
     bootloaderFlags.fwOk = bootloaderInfo.bits.FW_OK;
     bootloaderFlags.fpgaOk = bootloaderInfo.bits.FPGA_OK;
     bootloaderFlags.sdPresent = bootloaderInfo.bits.SD_present;
+    requestSema.showStatus = true;
     // DPRINTF("TWI: Status, FW_OK: ");
     // DPRINT(String(bootloaderFlags.fwOk));
     // DPRINTF(", FPGA_OK: ");

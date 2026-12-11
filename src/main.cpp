@@ -363,6 +363,11 @@ void loop() {
     requestSema.reloadExtended = false; // Flag zurücksetzen, damit die erweiterte Anzeige nicht in jeder Schleife neu gezeichnet wird
   }
 
+  if (requestSema.showStatus) {
+    if (bootloaderFlags.active) drawBLstatus();
+    requestSema.showStatus = false; // Flag zurücksetzen, damit die erweiterte Anzeige nicht in jeder Schleife neu gezeichnet wird
+  }
+
   // Vom I2C-Task angeforderte Bootloader-Wechsel und Meldungen hier im Hauptloop ausführen, 
   // da das TFT nur von loop() aus beschrieben werden darf (twi_onReceive läuft in eigenem Task)
   if (twiDrawPending || requestSema.bootloaderEnter || requestSema.bootloaderExit) {

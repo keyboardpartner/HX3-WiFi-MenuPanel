@@ -59,7 +59,8 @@ The HX3 WiFi MenuPanel creates web pages for basic control, editable parameter l
  * Pages poll `/get*_json?cached=1` every 500 ms and refresh when `rev` changes (paused while tab hidden or a slider is being dragged).
 
 **ESP32 Firmware (include/)**
- * `server.h`: routes `/upper.html`, `/lower.html`, `/pedal.html`; JSON `/getupper_json`, `/getlower_json`, `/getpedal_json` (`?cached=1` = no SPI read, returns last values plus `rev`); set handlers `/setupper`, `/setlower`, `/setpedal` (shared helper `panelSetValues()`, with index range checks); `/setpresetupr`, `/setpresetlwr`, `/setpresetped`; `/savepreset`; stubs `/saveupper`, `/savelower`, `/savepedal`.
+ * `server.h` is the umbrella for the web server parts: `server_wifi.h` (WLAN, OTA), `server_upload.h` (uploads), `server_html.h` (template processors, param file helpers), `server_routes_system.h` / `server_routes_params.h` / `server_routes_panels.h` (routes), `init_server()` calls them in this order. `menu_items.h` likewise includes `menu_table.h` (menu table), `menu_bootloader.h`, `menu_actions.h`, `menu_screensaver.h`.
+ * Routes: `/upper.html`, `/lower.html`, `/pedal.html`; JSON `/getupper_json`, `/getlower_json`, `/getpedal_json` (`?cached=1` = no SPI read, returns last values plus `rev`); set handlers `/setupper`, `/setlower`, `/setpedal` (shared helper `panelSetValues()`, with index range checks); `/setpresetupr`, `/setpresetlwr`, `/setpresetped`; `/savepreset`; `/saveupper`, `/savelower`, `/savepedal` (all in `server_routes_panels.h`).
  * `editArrayRev` (global_vars.h) is incremented when a full edit array arrives (`XRESP_EDIT_ARR`), in `setParamValue()` (single parameter changes from HX3/MIDI) and in `changeValue()` of the menu system, so the web pages follow changes made on the device.
 
 **Open points / considerations**
@@ -69,3 +70,11 @@ The HX3 WiFi MenuPanel creates web pages for basic control, editable parameter l
  * Polling interval (500 ms) is fine for now; could be slowed down, or polled faster only after a click, if several browsers are open. - OK
  * `data_raw/style.css` is an old copy of the previous style.css and was not updated. - OK
  * Pages were tested on real hardware, all controls work.
+
+**Streamlining / simplification ideas** (project is nearly finished and works on hardware, so keep changes low-risk)
+ * `upper.html`, `lower.html` and `pedal.html` are nearly identical; could become one page template with a manual parameter (shared JS in a single `.js` file).
+ * Move inline `<script>` blocks and inline `style=` attributes (e.g. link buttons on the Board Info page) from the HTML pages into `style.css` / a shared script, so they are cached and compressed once.
+ * Generate `*.gz` files (`style.css.gz`, `favicon.ico.gz`, `logo.gif.gz`) automatically in the PlatformIO build instead of by hand.
+ * Remove or archive obsolete folders/files (`data_unused/`, `test/unused/`, `docs/menuItems_old.xlsx`, the `.lnk` shortcuts) from the repository.
+ * `params_0.txt` ... `params_9.txt`: check for duplicated entries that could be shared between lists.
+ * ~~Split `server.h` and `menu_items.h`~~ - DONE: header-only parts, still one translation unit (no linkage changes). `server.h` includes `server_wifi.h`, `server_upload.h`, `server_html.h`, `server_routes_system.h`, `server_routes_params.h`, `server_routes_panels.h`; `menu_items.h` includes `menu_table.h`, `menu_bootloader.h`, `menu_actions.h`, `menu_screensaver.h`. Further step would be real `.cpp` files with `extern` declarations for the globals.

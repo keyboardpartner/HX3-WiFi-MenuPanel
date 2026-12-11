@@ -15,7 +15,7 @@
 
 #define I2C_DEV_ADDR 0x21
 
-#define VERSION "FPGA Loader v0.1"
+#define VERSION "FPGA Loader v0.91"
 #define CREATOR "C.Meyer 3/2026  "
 
 #define ENABLE_SCREENSAVER
@@ -250,6 +250,7 @@ enum {
   TWI_BLMENU_NONE = 9, 
   TWI_BLMENU_BUSY    = 10,
   TWI_BLMENU_BOOTING = 11,  
+  TWI_BLMENU_CONNECTING = 12,  
 } twiStatus; // I2C-Befehle vom Master bzw. MCU Bootloader an den ESP32
 
 //  c_blcmd_startdfu: Word      = $55A0;
@@ -468,6 +469,7 @@ struct {
   bool redrawOrgan = false;
   bool reloadOrgan = false;
   bool reloadExtended = false;
+  bool showStatus = false;
   bool reconnect = false;
   bool uploadEnded = false;
   bool backToMenu = false;

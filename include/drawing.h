@@ -444,6 +444,45 @@ void drawOrgan(int32_t x, int32_t y, int32_t w, int32_t h, int manual_select) {
   canvas.deleteSprite();
 }
 
+// Draws a status box for the bootloader
+void drawBLstatus() {
+  int32_t x0 = 5;
+  int32_t x1 = 90;
+  int32_t y = 15;
+  canvas.createSprite(ORGANBOX_W, ORGANBOX_H);
+  canvas.drawRect(0, 0, ORGANBOX_W, ORGANBOX_H, borderColor);
+  canvas.fillRectVGradient(1, 1, ORGANBOX_W - 2, ORGANBOX_H - 2, gradientStartColor, gradientEndColor);
+  canvas.setTextDatum(TL_DATUM); // top left text datum
+  canvas.setTextColor(dimmedMainWindow ? TFT_DIMMED : TFT_WHITE);
+  if (bootloaderFlags.active) {
+    canvas.setFreeFont(FF17);
+    canvas.drawString("Firmware", x0, y);
+    canvas.setFreeFont(FF21);
+    canvas.drawString(bootloaderFlags.fwOk ? "OK" : "inval", x1, y);
+    y += 20;
+    canvas.setFreeFont(FF17);
+    canvas.drawString("FPGA", x0, y);
+    canvas.setFreeFont(FF21);
+    canvas.drawString(bootloaderFlags.fpgaOk ? "OK" : "inval", x1, y);
+    y += 20;
+    canvas.setFreeFont(FF17);
+    canvas.drawString("SD Card", x0, y);
+    canvas.setFreeFont(FF21);
+    canvas.drawString(bootloaderFlags.sdPresent ? "OK" : "---", x1, y);
+    if (bootloaderFlags.busy) {
+      y += 20;
+      canvas.setFreeFont(FF21);
+      canvas.drawString(bootloaderFlags.busy ? "Busy..." : "", x0, y);
+    }
+  } else {
+    canvas.setFreeFont(FF21);
+    canvas.drawString("Bootloader", x0, y);
+    canvas.drawString("inactive", x0, y + 20);
+  }
+  canvas.pushSprite(ORGANBOX_LEFT, ORGANBOX_TOP); // Position der rechten Organ-Box
+  canvas.deleteSprite();
+}
+
 // #############################################################################
 
 // statt Submenü-Anzeige wird die linke Box im Main-Menü für die Anzeige des Obermanuals genutzt
@@ -881,10 +920,12 @@ void handleDrawRequest() {
     drawSmallMessage("Done.", "");
     break;
   case TWI_ESPCMD_BLERR_FPGA:
-    drawMsg("FPGA", "corrupted!", DB_ERROR);
+    refreshMainPage(true);
+    drawMsgTimeout("FPGA", "corrupted!", DB_ERROR);
     break;
   case TWI_ESPCMD_BLERR_FW:
-    drawMsg("Firmware", "corrupted!", DB_ERROR);
+    refreshMainPage(true);
+    drawMsgTimeout("Firmware", "corrupted!", DB_ERROR);
     break;
   }
 }
