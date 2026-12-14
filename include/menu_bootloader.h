@@ -26,33 +26,34 @@
 // Setup the bootloader menu with the specified item, 
 // also used by server requests to enter the bootloader menu.
 // blmenu_Item represents the bootloader menu item 
-// TWI_BLMENU_STARTMENU..TWI_BLMENU_EXIT to activate.
+// TWI_BLMENU_START..TWI_BLMENU_EXIT to activate.
 void setupBootloadMenu(uint16_t blmenu_Item) {
   endScreensaver();
   mainMenuItem = MAIN_MENU_BL;
-  activeMenuItem = MENU_BLSTART; // Setze das aktive Menü auf den Start des Bootloader-Menüs
+  activeMenuItem = MAIN_MENU_BL; // Setze das aktive Menü auf den Start des Bootloader-Menüs
   getMenuEntry(&currentMenuEntry, activeMenuItem); // Aktuelle Menü-Entry-Daten in globalen Variablen aktualisieren
   getSubMenuItems(mainMenuItem); // Submenü-Strings basierend auf der Auswahl im Hauptmenü aktualisieren
   activeMenuItem = mainMenuItems[mainMenuItem].submenuStart 
                  + subMenuProperties[mainMenuItem].itemIndex 
-                 + blmenu_Item - TWI_BLMENU_STARTMENU; // Adjust for bootloader menu start
+                 + blmenu_Item - BLMENU_START; // Adjust for bootloader menu start
   currentMenuState = s_insubmenu;
   bootloaderFlags.wasActive = true;
   bootloaderFlags.active = true;
   bootloaderFlags.busy = false;
+  activeMenuItem = MENU_BLSTART; // Setze das aktive Menü auf den Start des Bootloader-Menüs
   setMainDimmedState(false); // Hauptfenster wieder auf normale Helligkeit setzen
   drawMainMenu(mainMenuItem);
   drawSubMenuEntries(subMenuProperties[mainMenuItem].startLine, 
     subMenuProperties[mainMenuItem].itemCount, 
-    blmenu_Item - TWI_BLMENU_STARTMENU);
-  drawSmallMessage("Bootloader", "started", TFT_YELLOW);
-  drawBLstatus(); // Display initial bootloader status with status_byte = 0
+    blmenu_Item - BLMENU_START);
+  drawValueBox("Bootloader", "started", TFT_YELLOW);
+  drawBLstatusBox(); // Display initial bootloader status with status_byte = 0
 }
 
 void setupBootloaderStart() {
   // executed in main loop context, not in ISR or server handler
   spi_xc_binarycmd(8300, 0x0A, 150); // Reset to Bootloader Menu an HX3 senden
-  BtnMenuStatus = TWI_BLMENU_BUSY;
+  BtnMenuStatus = BLMENU_BUSY;
   if (DISPLAY_H == 142) {
     drawBMP("/background142.bmp", 0, 0);
   // } else if (DISPLAY_H == 170) {
@@ -60,7 +61,7 @@ void setupBootloaderStart() {
   } else {  
     drawBMP("/background240.bmp", 0, 0);
   }
-  setupBootloadMenu(TWI_BLMENU_STARTMENU); // Initialize bootloader menu with start item
+  setupBootloadMenu(BLMENU_START); // Initialize bootloader menu with start item
 }
 
 void setupBootloaderEnd() {
@@ -70,15 +71,15 @@ void setupBootloaderEnd() {
   bootloaderFlags.wasActive = false;
   bootloaderFlags.busy = false;
   refreshMainPage(true);
-  drawBLstatus();
-  drawMsg("Bootloader done", "Exit to Firmware", DB_INFO);
+  drawBLstatusBox();
+  drawCenterMsg("Bootloader done", "Exit to Firmware", DB_INFO);
   delay(1000);
   encoder.waitReleased(0);
   mainMenuItem = 0;
   activeMenuItem = 0;
   currentMenuState = s_inmainmenu; // Zurück zum Hauptmenü, um die Anzeige zu aktualisieren
   displayMainPage();
-  BtnMenuStatus = TWI_BLMENU_NONE; // Setze den Status auf None nach dem Verlassen des Bootloaders
+  BtnMenuStatus = BLMENU_NONE; // Setze den Status auf None nach dem Verlassen des Bootloaders
 }
 
 
@@ -96,7 +97,7 @@ void bootloaderCmd() {
   // wird ansonsten vom TWI-Handler behandelt
   DPRINTF("bootloaderCmd called, activeMenuItem=");
   DPRINTLN(activeMenuItem);
-  BtnMenuStatus = (activeMenuItem - MENU_BLSTART + TWI_BLMENU_STARTMENU);
+  BtnMenuStatus = (activeMenuItem - MENU_BLSTART + BLMENU_START);
   if (activeMenuItem == MENU_BLEXIT) {
     requestSema.bootloaderExit = true;
   }

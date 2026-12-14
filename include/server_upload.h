@@ -32,19 +32,17 @@ void handleUpload(AsyncWebServerRequest *request, String filename, size_t index,
   static uint32_t start_time;
   if (!index) {
     // open the file on first call and store the file handle in the request object
-    queueSmallMessage("WiFi Upload", "to FS"); // Anzeige erfolgt in loop()
     DPRINTF("SV: Upload Start: ");
     DPRINTLN(filename.c_str());
     start_time = millis();
     chunkIndex = 0;
     request->_tempFile = LittleFS.open("/" + filename, "w");
+    queueSmallMessage("WiFi Upload", "to FS"); // Anzeige erfolgt in loop()
   }
   if (len) {
     // stream the incoming chunk to the opened file
     if (chunkIndex % 10 == 0) {
-      char number_str[6];
-      snprintf(number_str, sizeof(number_str), "%u", chunkIndex);
-      queueSmallMessage("Chunk", number_str); // Anzeige erfolgt in loop()
+      queueNumberMessage("FS Chunk", chunkIndex); // Anzeige erfolgt in loop()
     }
     request->_tempFile.write(data, len);
     chunkIndex++;
@@ -77,7 +75,6 @@ void handleUpload_df(AsyncWebServerRequest *request, String filename, size_t ind
   if (!index) {
     // erster Chunk empfangen, Datei- und Zielinformationen ermitteln
     dfUploadBegin(); // ab jetzt gehört SPI/HX3 dem Upload, alle anderen Zugriffe werden blockiert
-    queueSmallMessage("WiFi Upload", "to DF"); // Anzeige erfolgt in loop()
     dfUploadErrFlags = ERR_DF_OK;
     chunkIndex = 0;
     // filename.toUpperCase(); // Großschreibung für Vergleiche, z.B. mit ".WFU"
@@ -105,6 +102,7 @@ void handleUpload_df(AsyncWebServerRequest *request, String filename, size_t ind
       DPRINTLNF(" is not valid, skipped");
       dfUploadEnd(); // ungültige Datei, SPI wird nicht benötigt
     }
+    queueSmallMessage("WiFi Upload", "to DF"); // Anzeige erfolgt in loop()
   }
   if (len || final) {
     if (index && !dfUploadRunning) file_valid = false; // Upload wurde vom Watchdog abgebrochen, Rest verwerfen
@@ -112,9 +110,7 @@ void handleUpload_df(AsyncWebServerRequest *request, String filename, size_t ind
     // stream the incoming chunk to QSPI write 
     if (file_valid && isQSPIready) {
       if (chunkIndex % 10 == 0) {
-        char number_str[6];
-        snprintf(number_str, sizeof(number_str), "%u", chunkIndex);
-        queueSmallMessage("Chunk", number_str); // Anzeige erfolgt in loop()
+        queueNumberMessage("DF Chunk", chunkIndex); // Anzeige erfolgt in loop()
       }
       dfUploadErrFlags |= qspi_flash_dfu_chunk(data, index, len, final, true); // Daten direkt auf QSPI flashen
     }

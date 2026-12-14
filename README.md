@@ -50,7 +50,7 @@ The HX3 WiFi MenuPanel creates web pages for basic control, editable parameter l
 <img src="pics/HX3%20Edit%20Board%20Params.png" width="480">
 
 **ESP32 LittleFS files (data/)**
- * All pages use the single stylesheet `style.css` (`style.css.gz` must be regenerated after every change, the server prefers the `.gz` file). `panel.css` and `panel.html` are gone.
+ * All pages use the single stylesheet `style.css` (`style.css.gz` is regenerated automatically by the PlatformIO build, the server prefers the `.gz` file). `panel.css` and `panel.html` are gone.
  * `index.html` (with logo), `params.html`, `upper.html`, `lower.html`, `pedal.html` share the "panel" look: `.panel`, `.panel-header`, `.panel-section`, `.btn`, link bar `li.panel-links` (current page bold/unlinked).
  * `upper.html`: Vibrato switches (left), upper drawbars + presets + "Save Voice" (middle), percussion, vibrato mode rotary, "Save to Preset" + number input (right). The number input shows `hx3EditArray[268]`; "Save to Preset" saves the overall preset (`/savepreset`), "Save Voice" is separate.
  * `lower.html` / `pedal.html`: same three-column grid with empty left/right sections (fixed widths 126/290 px in CSS) so drawbar spacing is identical on all three pages. Empty sections are hidden on narrow screens.
@@ -72,9 +72,9 @@ The HX3 WiFi MenuPanel creates web pages for basic control, editable parameter l
  * Pages were tested on real hardware, all controls work.
 
 **Streamlining / simplification ideas** (project is nearly finished and works on hardware, so keep changes low-risk)
- * `upper.html`, `lower.html` and `pedal.html` are nearly identical; could become one page template with a manual parameter (shared JS in a single `.js` file).
+ * `upper.html`, `lower.html` and `pedal.html` are nearly identical; could become one page template with a manual parameter (shared JS in a single `.js` file). - TBD, pages may extended later for other organ GUIs.
  * Move inline `<script>` blocks and inline `style=` attributes (e.g. link buttons on the Board Info page) from the HTML pages into `style.css` / a shared script, so they are cached and compressed once.
- * Generate `*.gz` files (`style.css.gz`, `favicon.ico.gz`, `logo.gif.gz`) automatically in the PlatformIO build instead of by hand.
+ * ~~Generate `*.gz` files automatically~~ - DONE: `scripts/gzip_data.py` (PlatformIO `extra_scripts`, see `platformio.ini`) rewrites `data/style.css.gz`, `favicon.ico.gz` and `logo.gif.gz` on every PlatformIO run (build, buildfs, uploadfs) if the source file changed. Edit only the uncompressed files.
  * Remove or archive obsolete folders/files (`data_unused/`, `test/unused/`, `docs/menuItems_old.xlsx`, the `.lnk` shortcuts) from the repository.
  * `params_0.txt` ... `params_9.txt`: check for duplicated entries that could be shared between lists.
  * ~~Split `server.h` and `menu_items.h`~~ - DONE: header-only parts, still one translation unit (no linkage changes). `server.h` includes `server_wifi.h`, `server_upload.h`, `server_html.h`, `server_routes_system.h`, `server_routes_params.h`, `server_routes_panels.h`; `menu_items.h` includes `menu_table.h`, `menu_bootloader.h`, `menu_actions.h`, `menu_screensaver.h`. Further step would be real `.cpp` files with `extern` declarations for the globals.

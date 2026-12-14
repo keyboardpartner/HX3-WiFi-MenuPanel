@@ -12,6 +12,12 @@ void server_add_upload_guard() {
   if (!uploadGuardInstalled) {
     uploadGuardInstalled = true;
     server.addMiddleware([](AsyncWebServerRequest *request, ArMiddlewareNext next) {
+      // Jede Bedienung über den Browser beendet den Bildschirmschoner und startet dessen Timeout neu. Das zyklische
+      // Polling der Panel-Seiten (cached=1) zählt nicht, sonst würde ein offener Browser-Tab ihn dauerhaft verhindern.
+      if (!request->hasParam("cached")) {
+        endScreensaver(); // setzt nur ein Flag, gezeichnet wird in loop()
+        lastUserInputTime = millis();
+      }
       if (dfUploadRunning) {
         const String &url = request->url();
         bool isFile = (url == "/") || (url.lastIndexOf('.') > url.lastIndexOf('/'));
@@ -160,17 +166,15 @@ void server_routes_system() {
       String cmd = request->getParam("cmd")->value();
       DPRINTF("SV: Bootloader cmd: ");
       DPRINTLN(cmd);
-      if (cmd == "dfu") requestSema.twiBootloaderCmd = TWI_BLMENU_STARTMENU;
-      else if (cmd == "failsafe_fw") requestSema.twiBootloaderCmd = TWI_BLMENU_RESTORE_FW;
-      else if (cmd == "failsafe_fpga") requestSema.twiBootloaderCmd = TWI_BLMENU_RESTORE_FPGA;
-      else if (cmd == "sdcard") requestSema.twiBootloaderCmd = TWI_BLMENU_SDCARD_UPD;
-      else if (cmd == "exit") requestSema.twiBootloaderCmd = TWI_BLMENU_EXIT;
+      if (cmd == "dfu") requestSema.bootloaderMenu  = BLMENU_START;
+      else if (cmd == "failsafe_fw") requestSema.bootloaderMenu = BLMENU_RESTORE_FW;
+      else if (cmd == "failsafe_fpga") requestSema.bootloaderMenu = BLMENU_RESTORE_FPGA;
+      else if (cmd == "sdcard") requestSema.bootloaderMenu = BLMENU_SDCARD_UPD;
+      else if (cmd == "exit") requestSema.bootloaderMenu = BLMENU_EXIT;
       else {
         request->send(400, "text/plain", "UNKNOWN CMD");
         return;
       }
-      DPRINTF("SV: bootloaderRequest set to ");
-      DPRINTLN(requestSema.twiBootloaderCmd);
       request->send(200, "text/plain", "OK");
   });
 

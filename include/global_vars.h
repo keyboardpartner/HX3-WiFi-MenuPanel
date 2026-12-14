@@ -220,8 +220,10 @@ struct {
 
 char confDirectory[16][32]; // Verzeichnis auf SPIFFS, max. 16 Dateien mit max. 32 Zeichen Länge, wird bei jedem Zugriff auf die Weboberfläche aktualisiert
 int confDirectoryCount = 0; // Anzahl der Dateien im Verzeichnis, wird bei jedem Zugriff auf die Weboberfläche aktualisiert
-uint32_t msgTimeoutEndTime = 0; // Timeout für die Anzeige von Meldungen auf dem Display, wird bei Bedarf gesetzt und in loop() abgefragt
-bool msgTimeoutActive = false; // Flag, ob gerade ein Meldungs-Timeout aktiv ist, wird bei Bedarf gesetzt und in loop() abgefragt
+uint32_t fullRedrawTimeoutEndTime = 0; // Timeout für die Anzeige von Meldungen auf dem Display, wird bei Bedarf gesetzt und in loop() abgefragt
+bool fullRedrawTimeoutActive = false; // Flag, ob gerade ein Full-Redraw-Timeout aktiv ist, wird bei Bedarf gesetzt und in loop() abgefragt
+uint32_t refreshTimeoutEndTime = 0; // Timeout für die Anzeige von Meldungen auf dem Display, wird bei Bedarf gesetzt und in loop() abgefragt
+bool refreshTimeoutActive = false; // Flag, ob gerade ein Refresh-Timeout aktiv ist, wird bei Bedarf gesetzt und in loop() abgefragt
 uint32_t fpgaDate = 0;
 bool boardInfoDone = false; // Flag, ob die Board-Info bereits empfangen und angezeigt wurde
 uint8_t hx3EditArray[512];
@@ -241,17 +243,17 @@ bool editingOn = false; // Flag, ob gerade ein Wert editiert wird, z.B. für Anz
 // Status von ESP32 an MCU Bootloader
 // Bit 4, 5, 6: Button State (1 = pressed, 0 = released)
 enum {
-  TWI_BLMENU_STARTMENU = 4,
-  TWI_BLMENU_RESTORE_FW = 5,
-  TWI_BLMENU_RESTORE_FPGA = 6, 
-  TWI_BLMENU_SDCARD_UPD = 7, 
-  TWI_BLMENU_EXIT = 8, 
+  BLMENU_START = 4,
+  BLMENU_RESTORE_FW = 5,
+  BLMENU_RESTORE_FPGA = 6, 
+  BLMENU_SDCARD_UPD = 7, 
+  BLMENU_EXIT = 8, 
 
-  TWI_BLMENU_NONE = 9, 
-  TWI_BLMENU_BUSY    = 10,
-  TWI_BLMENU_BOOTING = 11,  
-  TWI_BLMENU_CONNECTING = 12,  
-} twiStatus; // I2C-Befehle vom Master bzw. MCU Bootloader an den ESP32
+  BLMENU_NONE = 9, 
+  BLMENU_BUSY    = 10,
+  BLMENU_BOOTING = 11,  
+  BLMENU_CONNECTING = 12,  
+} blMenuItem; // Wifi- oder I2C-Befehle vom Master bzw. MCU Bootloader an den ESP32
 
 //  c_blcmd_startdfu: Word      = $55A0;
 //  c_blcmd_unpackdfu: Word     = $55A1;
@@ -264,30 +266,35 @@ enum {
 
 uint8_t blmenuToBootloaderCmd[9] = {
   0,0,0,0, // unused
-  0x0A, // TWI_BLMENU_STARTMENU = $55AA
-  0x02, // TWI_BLMENU_RESTORE_FW = $55A2
-  0x03, // TWI_BLMENU_RESTORE_FPGA = $55A3
-  0x04, // TWI_BLMENU_SDCARD_UPD = $55A4
-  0x05, // TWI_BLMENU_EXIT = $55A5
+  0x0A, // BLMENU_START = $55AA
+  0x02, // BLMENU_RESTORE_FW = $55A2
+  0x03, // BLMENU_RESTORE_FPGA = $55A3
+  0x04, // BLMENU_SDCARD_UPD = $55A4
+  0x05, // BLMENU_EXIT = $55A5
 }; // Mapping von Bootloader-Menü-Items zu TWI-Befehlen, unteres Nibble entspricht dem Befehlscode
 
 enum {
   // Befehle/Status Bootloader an ESP32
-  // In Value-Box angezeigt
-  TWI_ESPCMD_DRAW_DFU  = 0x40,
-  TWI_ESPCMD_DRAW_FWRECOVER  = 0x41,
-  TWI_ESPCMD_DRAW_FPGARECOVER  = 0x42,
-  TWI_ESPCMD_DRAW_SDLOAD  = 0x43,
-  TWI_ESPCMD_DRAW_SDERR  = 0x44,
-  TWI_ESPCMD_DRAW_DFU_RCVD  = 0x45,
-  TWI_ESPCMD_DRAW_WIFI_RCVD  = 0x46,
-  TWI_ESPCMD_BACK_TO_MENU  = 0x47, // Back to menu after message was displayed
+  // displayed in Value Box (top right)
+  TWI_ESPCMD_DRAW_DFU         = 0x40, // fixed msg "DFU active"
+  TWI_ESPCMD_DRAW_FWRECOVER   = 0x41, // fixed msg "Firmware recover"
+  TWI_ESPCMD_DRAW_FPGARECOVER = 0x42, // fixed msg "FPGA recover"
+  TWI_ESPCMD_DRAW_SDLOAD      = 0x43, // fixed msg "SD Card Update"
+  TWI_ESPCMD_DRAW_SDERR       = 0x44, // fixed msg "SD Card Error"
+  TWI_ESPCMD_DRAW_DFU_RCVD    = 0x45, // fixed msg "DFU received"
+  TWI_ESPCMD_DRAW_WIFI_RCVD   = 0x46, // fixed msg "WiFi received"
+  TWI_ESPCMD_DRAW_WAIT        = 0x47, // fixed msg "Wait..."
+  TWI_ESPCMD_DRAW_UNPACK      = 0x48, // fixed msg "Unpacking"
+  TWI_ESPCMD_DRAW_DONE        = 0x49, // fixed msg "Done"
 
-  TWI_ESPCMD_DRAW_BLBOX   = 0x4C, // mit String-Nachricht
-  TWI_ESPCMD_DRAW_UNPACK_NUM  = 0x4D, // with number!
-  TWI_ESPCMD_DRAW_UNPACK  = 0x4E, // generic msg for unpacking
-  TWI_ESPCMD_DRAW_DONE  = 0x4F,
+  TWI_ESPCMD_DRAW_VALUEBOX    = 0x4A, // 2 lines generic message with timeout
 
+  // displayed in right Organ Box (mid right) with timeout
+  TWI_ESPCMD_DRAW_PROGBARBOX  = 0x4C, // mit String-Nachricht und Progress Bar
+  TWI_ESPCMD_DRAW_BLOCKNUMBOX = 0x4D, // with number
+
+  // große Message-Box in der Mitte des Displays (center)
+  // variable message 2 lines, needs full redraw when done with TWI_ESPCMD_BACK_TO_MENU
   TWI_ESPCMD_DRAW_INFOMSG = 0x50,
   TWI_ESPCMD_DRAW_REQMSG  = 0x51,
   TWI_ESPCMD_DRAW_ERRMSG  = 0x52,
@@ -300,6 +307,7 @@ enum {
   TWI_ESPCMD_BLERR_FPGA  = 0x58,  // FPGA corrupted Error Message
   TWI_ESPCMD_BLERR_FW    = 0x59,  // Firmware corrupted Error Message
 
+  TWI_ESPCMD_BACK_TO_MENU   = 0x5A, // Back to menu after message was displayed
   TWI_ESPCMD_RELOAD   = 0x5B,  // Reload edit data
   TWI_ESPCMD_BOARDINFO   = 0x5C,  // Board-Info als Datensatz
   TWI_ESPCMD_BLEXIT      = 0x5E,  // Bootloader verlassen, zurück zu normaler Anzeige
@@ -312,42 +320,73 @@ struct {
   uint8_t txBuffer[16]; // not used for now
 } esp32twi; // Struktur für den aktuellen Befehl, der über I2C empfangen oder gesendet wird
 
-uint8_t BtnMenuStatus= TWI_BLMENU_BOOTING; // Statusinformation inkl. Buttons und Menu-Status an MCU
+uint8_t BtnMenuStatus= BLMENU_BOOTING; // Statusinformation inkl. Buttons und Menu-Status an MCU
 
-// Zeichenanforderung vom I2C-Task (twi_onReceive). Das TFT darf nur in loop() beschrieben werden, daher wird hier
-// nur die letzte Anforderung abgelegt (neuere ersetzt ältere) und von handleDrawRequest() (drawing.h) in loop() ausgeführt.
+// Zeichenanforderung vom I2C-Task (twi_onReceive) oder Webserver. Das TFT darf nur in loop() beschrieben werden, daher
+// werden die Anforderungen in einer kleinen FIFO abgelegt (max. TWI_DRAW_QUEUE_LEN) und von handleDrawRequest() (drawing.h)
+// in loop() nacheinander ausgeführt.
+#define TWI_DRAW_QUEUE_LEN 4
 typedef struct {
   uint8_t cmd;        // TWI_ESPCMD_DRAW_* bzw. TWI_ESPCMD_BLERR_*
   uint16_t number;    // Zahl bzw. Timeout in ms
-  char line1[40];     // erste Anzeigezeile
-  char line2[40];     // zweite Anzeigezeile
+  char line1[32];     // erste Anzeigezeile
+  char line2[32];     // zweite Anzeigezeile
 } TwiDrawRequest;
-TwiDrawRequest twiDrawRequest;
-volatile bool twiDrawPending = false;     // true, wenn twiDrawRequest noch nicht gezeichnet wurde
-portMUX_TYPE twiDrawMux = portMUX_INITIALIZER_UNLOCKED; // schützt twiDrawRequest und twiDrawPending
+TwiDrawRequest twiDrawQueue[TWI_DRAW_QUEUE_LEN]; // Ringpuffer
+volatile uint8_t twiDrawHead = 0;         // Index der ältesten Anforderung
+volatile uint8_t twiDrawCount = 0;        // Anzahl der noch nicht gezeichneten Anforderungen
+portMUX_TYPE twiDrawMux = portMUX_INITIALIZER_UNLOCKED; // schützt twiDrawQueue, twiDrawHead und twiDrawCount
 
-// Legt eine Zeichenanforderung ab. Zeichnen darf nur loop() (siehe handleDrawRequest), da das TFT dort ebenfalls
-// benutzt wird. Aufrufbar aus jedem Task (I2C-Callback, Webserver). Eine noch nicht gezeichnete ältere Anforderung
-// wird ersetzt, nur die letzte wird angezeigt.
+// Legt eine Zeichenanforderung in der FIFO ab. Zeichnen darf nur loop() (siehe handleDrawRequest), da das TFT dort
+// ebenfalls benutzt wird. Aufrufbar aus jedem Task (I2C-Callback, Webserver). Ist die FIFO voll, ersetzt die neue
+// Anforderung die zuletzt abgelegte, so geht der aktuellste Zustand nie verloren.
 static void queueDraw(uint8_t cmd, uint16_t number = 0, const char *line1 = "", const char *line2 = "") {
   portENTER_CRITICAL(&twiDrawMux);
-  twiDrawRequest.cmd = cmd;
-  twiDrawRequest.number = number;
-  snprintf(twiDrawRequest.line1, sizeof(twiDrawRequest.line1), "%s", line1);
-  snprintf(twiDrawRequest.line2, sizeof(twiDrawRequest.line2), "%s", line2);
-  twiDrawPending = true;
+  uint8_t slot;
+  if (twiDrawCount < TWI_DRAW_QUEUE_LEN) {
+    slot = (twiDrawHead + twiDrawCount) % TWI_DRAW_QUEUE_LEN;
+    twiDrawCount = twiDrawCount + 1;
+  } else {
+    slot = (twiDrawHead + TWI_DRAW_QUEUE_LEN - 1) % TWI_DRAW_QUEUE_LEN; // letzten Eintrag ersetzen
+  }
+  twiDrawQueue[slot].cmd = cmd;
+  twiDrawQueue[slot].number = number;
+  snprintf(twiDrawQueue[slot].line1, sizeof(twiDrawQueue[slot].line1), "%s", line1);
+  snprintf(twiDrawQueue[slot].line2, sizeof(twiDrawQueue[slot].line2), "%s", line2);
   portEXIT_CRITICAL(&twiDrawMux);
+  Serial1.printf("GV: queueDraw cmd=%d, number=%d, line1=%s, line2=%s\n", cmd, number, line1, line2);
+}
+
+// Entnimmt die älteste Anforderung aus der FIFO (nur in loop() über handleDrawRequest() aufrufen).
+// Liefert false, wenn keine Anforderung ansteht.
+static bool dequeueDraw(TwiDrawRequest *req) {
+  bool found = false;
+  portENTER_CRITICAL(&twiDrawMux);
+  if (twiDrawCount > 0) {
+    *req = twiDrawQueue[twiDrawHead];
+    twiDrawHead = (twiDrawHead + 1) % TWI_DRAW_QUEUE_LEN;
+    twiDrawCount = twiDrawCount - 1;
+    found = true;
+  }
+  portEXIT_CRITICAL(&twiDrawMux);
+  return found;
 }
 
 // Zwei-Zeilen-Meldung in der kleinen Message-Box
 static void queueSmallMessage(const char *line1, const char *line2) {
-  queueDraw(TWI_ESPCMD_DRAW_BLBOX, 0, line1, line2);
+  queueDraw(TWI_ESPCMD_DRAW_VALUEBOX, 0, line1, line2);
 }
 
-// Verwirft eine noch nicht gezeichnete Anforderung, z.B. weil Bootloader-Start/-Ende die Anzeige ohnehin neu aufbauen
+// Zwei-Zeilen-Meldung in der Organ-Box
+static void queueNumberMessage(const char *line1, uint16_t number) {
+  queueDraw(TWI_ESPCMD_DRAW_BLOCKNUMBOX, number, line1, "");
+}
+
+// Verwirft alle noch nicht gezeichneten Anforderungen, z.B. weil Bootloader-Start/-Ende die Anzeige ohnehin neu aufbauen
 static void cancelDraw() {
   portENTER_CRITICAL(&twiDrawMux);
-  twiDrawPending = false;
+  twiDrawHead = 0;
+  twiDrawCount = 0;
   portEXIT_CRITICAL(&twiDrawMux);
 }
 
@@ -472,10 +511,14 @@ struct {
   bool showStatus = false;
   bool reconnect = false;
   bool uploadEnded = false;
-  bool backToMenu = false;
+  bool backToMenu = false; // request to go back to last menu
+  bool fullRedraw = false; // request to redraw the entire display
   bool bootloaderEnter = false; // vom I2C-Task angefordert (TWI_ESPCMD_BLSTART), wird in loop() ausgeführt
+  bool bootloaderFWfailsafe = false;
+  bool bootloaderFPGAfailsafe = false;
+  bool bootloaderSDload = false;
   bool bootloaderExit = false;  // vom I2C-Task angefordert (TWI_ESPCMD_BLEXIT), wird in loop() ausgeführt
-  uint16_t twiBootloaderCmd = TWI_BLMENU_NONE; // initial value
+  uint16_t bootloaderMenu = 0;  //  request menu item in the bootloader menu
 } requestSema; // Struktur für den aktuellen Befehl, der über I2C empfangen oder gesendet wird
 
 // Zähler, wird bei jedem vom HX3 empfangenen Edit-Array erhöht. Die Webseiten fragen ihn per

@@ -189,7 +189,7 @@ void setup() {
   // return true; //  mod to ignore line state in Zeile 635
   activeMenuItem= 0;
   Wire.begin((uint8_t)I2C_DEV_ADDR, 21, 22, 400000); // I2C mit Adresse 0x21 und Pins 21 (SDA) und 22 (SCL) initialisieren, 400kHz
-  BtnMenuStatus = TWI_BLMENU_BOOTING; // Flag für MCU-Bootloader setzen
+  BtnMenuStatus = BLMENU_BOOTING; // Flag für MCU-Bootloader setzen
   Wire.slaveWrite(&BtnMenuStatus, 1); // pre-load status for the master to read
   Wire.onReceive(twi_onReceive);
   // Wire.onRequest(twi_onRequest); // erledigt jetzt TWI_ESPCMD_GETSTATUS
@@ -244,7 +244,7 @@ void setup() {
   #endif
 
   initMainMenuItems();
-  drawMsg("Welcome to HX3", "Sound Engine", DB_INFO);
+  drawCenterMsg("Welcome to HX3", "Sound Engine", DB_INFO);
   delay(MSG_DISPLAY_TIME);
 
   displayMainPage(); // Initiales Zeichnen des Submenüs, so vorhanden
@@ -257,7 +257,7 @@ void loop() {
   // kein Bildschirmschoner. Nur die Fortschrittsanzeige wird gezeichnet. Anforderungen (requestSema) bleiben
   // anstehen und werden nach dem Upload abgearbeitet.
   if (dfUploadInProgress()) {
-    if (twiDrawPending) {
+    if (twiDrawCount > 0) {
       endScreensaver();
       if (screensaverEndRequest) screenSaverDispatch(); // Bildschirmschoner beenden, bevor die Meldung gezeichnet wird
     }
@@ -287,34 +287,34 @@ void loop() {
 
   // Set response status for TWI request
 
-  if ((requestSema.twiBootloaderCmd >= TWI_BLMENU_STARTMENU) && (requestSema.twiBootloaderCmd <= TWI_BLMENU_EXIT)) {
+  if ((requestSema.bootloaderMenu >= BLMENU_START) && (requestSema.bootloaderMenu <= BLMENU_EXIT)) {
     endScreensaver(); //Bildschirmschoner beenden
-    if (requestSema.twiBootloaderCmd == TWI_BLMENU_EXIT) {
+    if (requestSema.bootloaderMenu == BLMENU_EXIT) {
       requestSema.bootloaderExit = bootloaderFlags.active; // wird nur gesetzt, wenn der Bootloader aktiv ist
     } else {
       // enter bootloader on other web page buttons
       if (!bootloaderFlags.active) {
-        drawMsg("Please wait", "Rebooting", DB_INFO);
+        drawCenterMsg("Please wait", "Rebooting", DB_INFO);
         // in blmenuToBootloaderCmd wird der entsprechende Bootloader-Befehl für das Menü-Item nachgeschlagen
-        spi_xc_binarycmd(8300, blmenuToBootloaderCmd[requestSema.twiBootloaderCmd], 150); // Reset to Bootloader Menu an HX3 senden
+        spi_xc_binarycmd(8300, blmenuToBootloaderCmd[requestSema.bootloaderMenu], 150); // Reset to Bootloader Menu an HX3 senden
         delay(2000); // wait for reboot and BL active
         requestSema.bootloaderEnter = true;
       }
     }
-    BtnMenuStatus = requestSema.twiBootloaderCmd | (1 << 4); // Tastendruck simulieren
+    BtnMenuStatus = requestSema.bootloaderMenu | (1 << 4); // Tastendruck simulieren
     delay(100); // Kurze Verzögerung, um den Bootloader-Request beim Master zu verarbeiten
-    BtnMenuStatus = requestSema.twiBootloaderCmd; // ohne Button-Bit
-    requestSema.twiBootloaderCmd = 0; // Flag zurücksetzen, damit der Bootloader-Request nicht erneut verarbeitet wird
+    BtnMenuStatus = requestSema.bootloaderMenu; // ohne Button-Bit
+    requestSema.bootloaderMenu = 0; // Flag zurücksetzen, damit der Bootloader-Request nicht erneut verarbeitet wird
   } else if (activeMenuItem < MENU_BLSTART) {
     // Index not in bootloader menu
-    BtnMenuStatus = TWI_BLMENU_NONE; 
+    BtnMenuStatus = BLMENU_NONE; 
     encoder.checkButtonsAutorepeat(500, 100, SAVE_TIMEOUT);
     bootloaderFlags.active = false;
     bootloaderFlags.wasActive = false;
-    requestSema.twiBootloaderCmd = 0; // Flag zurücksetzen
+    requestSema.bootloaderMenu = 0; // Flag zurücksetzen
   } else {
-    // Index in bootloader menu, top entry = TWI_BLMENU_STARTMENU
-    BtnMenuStatus = (activeMenuItem - MENU_BLSTART + TWI_BLMENU_STARTMENU) | (encoder.checkButtons() << 4);
+    // Index in bootloader menu, top entry = BLMENU_START
+    BtnMenuStatus = (activeMenuItem - MENU_BLSTART + BLMENU_START) | (encoder.checkButtons() << 4);
   }
   // Vom Webserver angeforderte Aktionen ausführen, z.B. Neuzeichnen der Orgelgrafik oder Neustart des ESP32
   // Diese zeichnen auf dem Display und beenden daher einen aktiven Bildschirmschoner
@@ -331,18 +331,15 @@ void loop() {
     if (wifiUp != wifiLastConnected) {
       if (wifiUp) {
         if (wifiLostAt) { // nicht beim ersten Verbinden nach dem Start
-          drawSmallMessage("WLAN", "reconnect");
           Serial.printf("MAIN: WLAN reconnected after %lu ms\r\n", (unsigned long)(millis() - wifiLostAt));
         }
         wifiLostAt = 0;
       } else if (wifiLastConnected) {
-        drawSmallMessage("WLAN", "lost!", TFT_RED);
         Serial.println(F("MAIN: WLAN lost, auto-reconnect"));
         wifiLostAt = millis();
         requestSema.reconnect = true;
         if (wifiLostAt == 0) wifiLostAt = 1; // 0 bedeutet "nicht verloren"
       }
-      requestSema.backToMenu = true;
     }
   }
   
@@ -364,13 +361,13 @@ void loop() {
   }
 
   if (requestSema.showStatus) {
-    if (bootloaderFlags.active) drawBLstatus();
+    if (bootloaderFlags.active) drawBLstatusBox();
     requestSema.showStatus = false; // Flag zurücksetzen, damit die erweiterte Anzeige nicht in jeder Schleife neu gezeichnet wird
   }
 
   // Vom I2C-Task angeforderte Bootloader-Wechsel und Meldungen hier im Hauptloop ausführen, 
   // da das TFT nur von loop() aus beschrieben werden darf (twi_onReceive läuft in eigenem Task)
-  if (twiDrawPending || requestSema.bootloaderEnter || requestSema.bootloaderExit) {
+  if (twiDrawCount > 0 || requestSema.bootloaderEnter || requestSema.bootloaderExit) {
     endScreensaver();
     if (screensaverEndRequest) screenSaverDispatch(); // Bildschirmschoner zuerst beenden, damit er die Meldung nicht überzeichnet
   }
@@ -388,10 +385,13 @@ void loop() {
   }
 
   if (requestSema.bootloaderEnter) {
+    endScreensaver(); //Bildschirmschoner beenden
     requestSema.bootloaderEnter = false;
     setupBootloaderStart();
   }
+
   if (requestSema.bootloaderExit) {
+    endScreensaver(); //Bildschirmschoner beenden
     requestSema.bootloaderExit = false;
     setupBootloaderEnd(); // sets active and wasActive flags
   }
@@ -414,19 +414,31 @@ void loop() {
       break;
     } 
     if (settings.wifiMode > 0) init_server();
-    requestSema.backToMenu = true;
+    requestSema.fullRedraw = true;
     requestSema.reconnect = false; // Flag zurücksetzen, damit die Orgel nicht in jeder Schleife neu gezeichnet wird
   }
 
-  if (msgTimeoutActive && (millis() > msgTimeoutEndTime)) {
+  if (fullRedrawTimeoutActive && (millis() > fullRedrawTimeoutEndTime)) {
+    requestSema.fullRedraw = true;
+    fullRedrawTimeoutActive = false; 
+  }
+
+  if (requestSema.fullRedraw) {
+    DPRINTLNF("MAIN: fullRedraw req");
+    endScreensaver(); // Kommando vom Bootloader/Master kann das Display ändern
+    refreshMainPageAndBackground();
+    requestSema.fullRedraw = false;
+  }
+
+  if (refreshTimeoutActive && (millis() > refreshTimeoutEndTime)) {
     requestSema.backToMenu = true;
-    msgTimeoutActive = false; // Flag zurücksetzen, damit die Meldung nicht in jeder Schleife neu gezeichnet wird
+    refreshTimeoutActive = false; 
   }
 
   if (requestSema.backToMenu) {
     DPRINTLNF("MAIN: backToMenu req");
     endScreensaver(); // Kommando vom Bootloader/Master kann das Display ändern
-    refreshMainPageAndBackground();
+    refreshMainPage(false); // not dimmed
     requestSema.backToMenu = false;
   }
 

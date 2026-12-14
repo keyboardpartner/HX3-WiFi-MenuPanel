@@ -44,15 +44,12 @@ void parseGetValue(uint16_t index) {
       break;
     case 102:
       wifi_connect_sta(false); // without scan
-      requestSema.backToMenu = true;
       break;
     case 103:
       wifi_connect_sta(true); // with scan
-      requestSema.backToMenu = true; // not dimmed 
       break;
     case 104:
       wifi_connect_ap();
-      requestSema.backToMenu = true; // not dimmed 
       break;
     case 247:
       new_status = spi_xc_getstatus();

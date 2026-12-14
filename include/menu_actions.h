@@ -23,7 +23,7 @@ void enterPresetName() {
 }
 
 void saveWifi() {
-  drawMsgTimeout("WIFI mode saved", "Restarting", MSG_DISPLAY_TIME, DB_INFO_OK);
+  drawCenterMsgTimeout("WIFI mode saved", "Restarting", MSG_DISPLAY_TIME, DB_INFO_OK);
   saveCredentials(); // WiFi-Einstellungen speichern, damit sie nach einem Neustart erhalten bleiben
   requestSema.reconnect = true; // Signalisiert dem Hauptloop, dass eine WiFi-Neuverbindung erforderlich ist
 }
@@ -69,13 +69,13 @@ void saveSpeaker() {
 }
 
 void saveDefaults() { 
-  drawMsgTimeout("Defaults saved", "", MSG_DISPLAY_TIME, DB_INFO_OK);
+  drawCenterMsgTimeout("Defaults saved", "", MSG_DISPLAY_TIME, DB_INFO_OK);
   spi_xc_binarycmd(905, 1, 150); // Save-Befehl an HX3 senden
   displayMainPage();
 }
 
 void saveSystemInits() { 
-  drawMsgTimeout("Inits saved", "", MSG_DISPLAY_TIME, DB_INFO_OK);
+  drawCenterMsgTimeout("Inits saved", "", MSG_DISPLAY_TIME, DB_INFO_OK);
   spi_xc_binarycmd(906, 1, 150); // Save-Befehl an HX3 senden
   displayMainPage();
 }

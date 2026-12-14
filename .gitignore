@@ -3,9 +3,3 @@
 .vscode/c_cpp_properties.json
 .vscode/launch.json
 .vscode/ipch
-
-# Obsolete / unused files (local copies are kept)
-/data_unused/
-/test/unused/
-/docs/menuItems_old.xlsx
-*.lnk

@@ -126,18 +126,23 @@ void selectSubMenu(int16_t delta) {
 void redrawOrgan() {
   if (currentMenuEntry.displayType == tm_preset) {
     drawMainOrgan();
-    drawOrgan(ORGANBOX_LEFT, ORGANBOX_TOP, ORGANBOX_W, ORGANBOX_H, 1); // Zeichnet die Orgelgrafik, z.B. für die Anzeige der Registerbelegung oder ähnliches
+    drawOrgan(ORGANBOX_LEFT, ORGANBOX_TOP,  1); // Zeichnet die Orgelgrafik, z.B. für die Anzeige der Registerbelegung oder ähnliches
   } else {
     drawSubmenuSelect(mainMenuItem, 0); // Submenü-Auswahl aktualisieren
-    drawOrgan(ORGANBOX_LEFT, ORGANBOX_TOP, ORGANBOX_W, ORGANBOX_H, manualSelects[mainMenuItem]); // Zeichnet die Orgelgrafik, z.B. für die Anzeige der Registerbelegung oder ähnliches
+    drawOrgan(ORGANBOX_LEFT, ORGANBOX_TOP, manualSelects[mainMenuItem]); // Zeichnet die Orgelgrafik, z.B. für die Anzeige der Registerbelegung oder ähnliches
   }
-  drawValue(&currentMenuEntry, VALUEBOX_LEFT, VALUEBOX_TOP, VALUEBOX_W, VALUEBOX_H); // Zeichnet die Anzeige für den aktuellen Wert des Menüeintrags
+  drawValue(&currentMenuEntry); // Zeichnet die Anzeige für den aktuellen Wert des Menüeintrags
 }
 
 void refreshMainPage(bool dimmed = false) {
+  refreshTimeoutActive = false; // Flag zurücksetzen
   setMainDimmedState(dimmed); // Hauptfenster wieder auf normale Helligkeit setzen
   drawMainMenu(mainMenuItem);
-  redrawOrgan();
+  if (bootloaderFlags.active ) {
+    drawBLstatusBox();
+  } else {
+    redrawOrgan(); 
+  }
 }
 
 void refreshMainPageAndBackground() {
@@ -153,7 +158,7 @@ void refreshMainPageAndBackground() {
 
 void displayMainPage() {
   // nach Message oder beim Start aufzurufen
-  msgTimeoutActive = false; // Flag zurücksetzen
+  fullRedrawTimeoutActive = false; // Flag zurücksetzen
   setMainDimmedState(false);
   currentMenuState = s_inmainmenu; // Zurück zum Hauptmenü, um die Anzeige zu aktualisieren
   if (DISPLAY_H == 142) {

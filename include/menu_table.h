@@ -14,7 +14,6 @@ void saveOrgan();
 void saveSpeaker();
 void saveDefaults();
 void enterPresetName();
-void enterScreenSaver();
 void saveScreenSaver();
 void bootloaderCmd();
 void requestBoardInfo();

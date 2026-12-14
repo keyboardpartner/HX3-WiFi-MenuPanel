@@ -29,18 +29,20 @@ bool wifiLastConnected = false;
 // }
 
 void wifi_connect_ap() {
-  BtnMenuStatus = TWI_BLMENU_CONNECTING; // Flag für MCU-Bootloader setzen
+  requestSema.fullRedraw = true;
+  BtnMenuStatus = BLMENU_CONNECTING; // Flag für MCU-Bootloader setzen
   WiFi.mode(WIFI_AP);
   WiFi.disconnect();           // sauberer Start, falls schon verbunden oder ein Verbindungsversuch läuft
   delay(250);
   WiFi.softAP("HX3 Mainboard", ""); // access point, kein PW
   Serial.println(F("SV: Access Point IP: 192.168.4.1"));
-  drawMsg("Access Point IP:", "192.168.4.1", DB_INFO_OK);
+  drawCenterMsg("Access Point IP:", "192.168.4.1", DB_INFO_OK);
   delay(3000);
 }
 
 void wifi_connect_sta(bool do_scan = false) {
-  BtnMenuStatus = TWI_BLMENU_CONNECTING; // Flag für MCU-Bootloader setzen
+  requestSema.fullRedraw = true;
+  BtnMenuStatus = BLMENU_CONNECTING; // Flag für MCU-Bootloader setzen
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(false); // Core verbindet bei Verbindungsverlust selbstständig und still neu wenn true
   delay(250);
@@ -56,7 +58,7 @@ void wifi_connect_sta(bool do_scan = false) {
   if (do_scan) {
     Serial.print(F("SV: Scanning WLAN for "));
     Serial.println(settings.ssid);
-    drawMsg("Scanning for ", settings.ssid, DB_INFO_OK);
+    drawCenterMsg("Scanning for ", settings.ssid, DB_INFO_OK);
     int n = WiFi.scanNetworks(false, true); // blockierend, ohne versteckte SSIDs
     for (int k = 0; k < n; k++) {
       if (WiFi.RSSI(k)> -90 ) {
@@ -77,14 +79,14 @@ void wifi_connect_sta(bool do_scan = false) {
     }
   }
 
-  drawMsg("Connecting to", settings.ssid, DB_INFO);
+  drawCenterMsg("Connecting to", settings.ssid, DB_INFO);
   uint32_t connectTimeoutMs = 5000;
   do {
     // Mehrere Versuche, um eine Verbindung herzustellen
     Serial.print(F("SV: Connecting to "));
     Serial.print(settings.ssid);
     if (attempts > 0) {
-      drawMsg("Retry Connect", settings.ssid, DB_ERROR);
+      drawCenterMsg("Retry Connect", settings.ssid, DB_ERROR);
       Serial.print(F(", retry #"));
       Serial.print(attempts);
     }
@@ -112,7 +114,7 @@ void wifi_connect_sta(bool do_scan = false) {
     
   if (wifiLastConnected) {
     configTzTime(MY_TIMEZONE, MY_NTP_SERVER); // SNTP starten, hält die Systemuhr im Hintergrund aktuell
-    drawMsg("Browser Config IP: ", WiFi.localIP().toString().c_str(), DB_INFO);
+    drawCenterMsg("Browser Config IP: ", WiFi.localIP().toString().c_str(), DB_INFO);
     delay(MSG_DISPLAY_TIME);
     Serial.print("SV: WiFi OK, RSSI: ");
     Serial.print(WiFi.RSSI());
@@ -120,7 +122,7 @@ void wifi_connect_sta(bool do_scan = false) {
     Serial.println(WiFi.localIP());
   } else {
     Serial.println(F("SV: WLAN Error - not connected!"));
-    drawMsg("WLAN Error", "Not connected!", DB_ERROR);
+    drawCenterMsg("WLAN Error", "Not connected!", DB_ERROR);
     delay(MSG_DISPLAY_TIME);
     WiFi.disconnect(true);
   }

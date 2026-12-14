@@ -41,9 +41,10 @@ void startScreenSaver() {
 }
 
 void saveScreenSaver() {
-  drawMsgTimeout("Screen Saver", "mode saved", MSG_DISPLAY_TIME, DB_INFO_OK);
+  drawCenterMsg("Screen Saver", "mode saved", DB_INFO_OK);
   settings.screenSaver = hx3EditArray[currentMenuEntry.editArrayIdx]; // Aktuellen Bildschirmschoner-Modus aus dem Edit-Array Dummy (496) lesen
   saveCredentials(); // WiFi-Einstellungen speichern, damit sie nach einem Neustart erhalten bleiben
+  delay(MSG_DISPLAY_TIME);
   startScreenSaver();
   if (!screensaverActive) displayMainPage(); // kein Bildschirmschoner gestartet
 }
@@ -58,7 +59,7 @@ void screenSaverDispatch() {
     screensaverEndRequest = false;
     if (screensaverActive) {
       screensaverActive = false;
-      requestSema.backToMenu = true;
+      requestSema.fullRedraw = true;
     }
     lastUserInputTime = millis();
     return;
@@ -77,7 +78,7 @@ void screenSaverDispatch() {
   }
 
   if (encoder.getButtons()) lastUserInputTime = millis(); // gedrückte Taste zählt als Bedienung
-  if (settings.screenSaver == 0 || bootloaderFlags.active || bootloaderFlags.busy || msgTimeoutActive) {
+  if (settings.screenSaver == 0 || bootloaderFlags.active || bootloaderFlags.busy || fullRedrawTimeoutActive || refreshTimeoutActive) {
     lastUserInputTime = millis(); // Timer läuft nur, wenn der Bildschirmschoner erlaubt ist
     return;
   }

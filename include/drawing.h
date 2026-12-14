@@ -66,7 +66,7 @@
   #define VALUEBOX_TOP MENU_TOP
   #define VALUEBOX_LEFT (MENU_LEFT + MENU_W + 10)
   #define VALUEBOX_KNOBRADIUS 29
-  #define VALUEBOX_BARWIDTH 20
+  #define PROGRESSBAR_WIDTH 20
 
   #define VALUEBOX_W MENU_W
   #define VALUEBOX_H 70
@@ -320,6 +320,27 @@ void drawBMP(const char *filename, int16_t x, int16_t y) {
 }
 
 // #############################################################################
+
+void drawValueBoxCanvasRect(uint16_t text_color = TFT_YELLOW) {
+  canvas.drawRect(0, 0, VALUEBOX_W, VALUEBOX_H, borderColor);
+  canvas.fillRectVGradient(1, 1, VALUEBOX_W - 2, VALUEBOX_H - 2, gradientStartColor, gradientEndColor);
+  canvas.setTextDatum(MC_DATUM); // middle center text datum
+  canvas.setTextColor(dimmedMainWindow ? TFT_DIMMED : text_color);
+}
+
+void drawOrganBoxCanvasRect() {
+  canvas.drawRect(0, 0, ORGANBOX_W, ORGANBOX_H, borderColor);
+  canvas.fillRectVGradient(1, 1, ORGANBOX_W - 2, ORGANBOX_H - 2, gradientStartColor, gradientEndColor);
+}
+
+void drawOrganBoxCanvasRectTL() {
+  drawOrganBoxCanvasRect();
+  canvas.setTextDatum(TL_DATUM); // top left text datum
+  canvas.setTextColor(dimmedMainWindow ? TFT_DIMMED : TFT_WHITE);
+}
+
+
+// #############################################################################
 //
 //     ######  ######     #    #     #    ####### ######   #####     #    #     # 
 //     #     # #     #   # #   #  #  #    #     # #     # #     #   # #   ##    # 
@@ -371,13 +392,12 @@ uint16_t organSlidercolors[9] = {
 };
 
 // Draws a representation of main B3 organ tabs and drawbar sliders
-void drawOrgan(int32_t x, int32_t y, int32_t w, int32_t h, int manual_select) {
+void drawOrgan(int32_t x, int32_t y, int manual_select) {
   if (bootloaderFlags.active) return; // Don't draw main organ if bootloader is active
-  uint32_t scale_x_100 = (100*w)/150; // Skalierung basierend auf der definierten Breite der Orgelbox
-  uint32_t scale_y_100 = (100*h)/84; // Skalierung basierend auf der definierten Höhe der Orgelbox
-  canvas.createSprite(w, h);
-  canvas.drawRect(0, 0, w, h, borderColor);
-  canvas.fillRectVGradient(1, 1, w - 2, h - 2, gradientStartColor, gradientEndColor);
+  uint32_t scale_x_100 = (100*ORGANBOX_W)/150; // Skalierung basierend auf der definierten Breite der Orgelbox
+  uint32_t scale_y_100 = (100*ORGANBOX_H)/84; // Skalierung basierend auf der definierten Höhe der Orgelbox
+  canvas.createSprite(ORGANBOX_W, ORGANBOX_H);
+  drawOrganBoxCanvasRect();
   canvas.setTextDatum(MC_DATUM); // middle center text datum
   if (scale_x_100 >= 125) {
     canvas.setFreeFont(FF22);
@@ -444,44 +464,6 @@ void drawOrgan(int32_t x, int32_t y, int32_t w, int32_t h, int manual_select) {
   canvas.deleteSprite();
 }
 
-// Draws a status box for the bootloader
-void drawBLstatus() {
-  int32_t x0 = 5;
-  int32_t x1 = 90;
-  int32_t y = 15;
-  canvas.createSprite(ORGANBOX_W, ORGANBOX_H);
-  canvas.drawRect(0, 0, ORGANBOX_W, ORGANBOX_H, borderColor);
-  canvas.fillRectVGradient(1, 1, ORGANBOX_W - 2, ORGANBOX_H - 2, gradientStartColor, gradientEndColor);
-  canvas.setTextDatum(TL_DATUM); // top left text datum
-  canvas.setTextColor(dimmedMainWindow ? TFT_DIMMED : TFT_WHITE);
-  if (bootloaderFlags.active) {
-    canvas.setFreeFont(FF17);
-    canvas.drawString("Firmware", x0, y);
-    canvas.setFreeFont(FF21);
-    canvas.drawString(bootloaderFlags.fwOk ? "OK" : "inval", x1, y);
-    y += 20;
-    canvas.setFreeFont(FF17);
-    canvas.drawString("FPGA", x0, y);
-    canvas.setFreeFont(FF21);
-    canvas.drawString(bootloaderFlags.fpgaOk ? "OK" : "inval", x1, y);
-    y += 20;
-    canvas.setFreeFont(FF17);
-    canvas.drawString("SD Card", x0, y);
-    canvas.setFreeFont(FF21);
-    canvas.drawString(bootloaderFlags.sdPresent ? "OK" : "---", x1, y);
-    if (bootloaderFlags.busy) {
-      y += 20;
-      canvas.setFreeFont(FF21);
-      canvas.drawString(bootloaderFlags.busy ? "Busy..." : "", x0, y);
-    }
-  } else {
-    canvas.setFreeFont(FF21);
-    canvas.drawString("Bootloader", x0, y);
-    canvas.drawString("inactive", x0, y + 20);
-  }
-  canvas.pushSprite(ORGANBOX_LEFT, ORGANBOX_TOP); // Position der rechten Organ-Box
-  canvas.deleteSprite();
-}
 
 // #############################################################################
 
@@ -505,7 +487,7 @@ void drawMainOrgan() {
   canvas.drawString(organModelStrings[hx3EditArray[265]].str2, 72, MENU_LINE_CENTER_Y);
   canvas.pushSprite(MENU_LEFT, SUBMENU_TOP);
   canvas.deleteSprite();
-  drawOrgan(MENU_LEFT, ORGANBOX_TOP, ORGANBOX_W, ORGANBOX_H, 0); 
+  drawOrgan(MENU_LEFT, ORGANBOX_TOP, 0); 
 }
 
 // #############################################################################
@@ -527,7 +509,7 @@ void drawTextValue(int32_t center_x, int32_t center_y, const char* text) {
   canvas.drawString(text, center_x, center_y - 2);
 }
 
-// Zeige einen zweizeiligen Text in der Valuebox an
+// Zeige einen zweizeiligen Text an
 // canvas must be assigned and created before calling this function
 void drawTextValue2(int32_t center_x, int32_t center_y, const char* text1, const char* text2) {
   center_y -= 2;
@@ -555,13 +537,6 @@ void drawPreset(int32_t center_x, int32_t center_y, const uint16_t preset, const
   canvas.drawNumber(preset, center_x, center_y - (VALUEBOX_H/5));
   canvas.setFreeFont(FF21);
   canvas.drawString(text, center_x, center_y + (VALUEBOX_H/5));
-}
-
-// Zeige einen numerischen Wert in der Valuebox an
-// canvas must be assigned and created before calling this function
-void drawNumeric(int32_t center_x, int32_t center_y, const int16_t value) {
-  uint32_t text_width = canvas.textWidth("888") + 2; // Breite von 3 Ziffern in der Schriftart FF24 
-  canvas.drawNumber(value, center_x, center_y - 2);
 }
 
 // Zeige einen binären Wert (ON/OFF) in der Valuebox an
@@ -593,7 +568,6 @@ void drawRotarySpeed(int32_t center_x, int32_t center_y, const int16_t value) {
 // Zeige einen Wert als Potentiometer-Arc in der Valuebox an
 // canvas must be assigned and created before calling this function
 void drawPot(int16_t center_x, int16_t center_y, int16_t w, int16_t h, const int16_t value, const int16_t max, uint16_t arc_color) {
-  uint16_t text_width = canvas.textWidth("888") + 2; // Breite von 3 Ziffern in der Schriftart FF23 
   int16_t end_angle = map(value, 0, max, 45, 315);
   canvas.drawNumber(value, center_x - 33, center_y - 2);
   int16_t radius = center_y - 5;
@@ -608,7 +582,6 @@ void drawPot(int16_t center_x, int16_t center_y, int16_t w, int16_t h, const int
 // Zeige einen Wert als VibKnob in der Valuebox an
 // canvas must be assigned and created before calling this function
 void drawVibKnob(int16_t center_x, int16_t center_y, int16_t w, int16_t h, const int16_t value, const int16_t max, uint16_t arc_color) {
-  uint16_t text_width = canvas.textWidth("C3") + 2; // Breite von 2 Buchstaben in der Schriftart FF23 
   canvas.drawString(vibknobLettering[value], center_x - 33, center_y - 2);
   int16_t angle_step = 360 / (max + 1); // Winkel pro Markierung
   if (arc_color == TFT_BLACK) {
@@ -641,25 +614,25 @@ void drawVibKnob(int16_t center_x, int16_t center_y, int16_t w, int16_t h, const
     canvas.drawCircle(center_x + 28, center_y, VALUEBOX_KNOBRADIUS, TFT_CHARCOAL); // Draw the outer circle of the knob
   #endif
 }
+
 // Zeige einen Wert als horizontalen Fortschrittsbalken in der Valuebox an
 // canvas must be assigned and created before calling this function
-void drawProgress(int16_t center_x, int16_t center_y, int16_t w, int16_t h, const int16_t value, const int16_t max, uint16_t bar_color) {
+void drawProgress(int16_t center_x, int16_t center_y, int16_t w, const int16_t value, const int16_t max, uint16_t bar_color) {
   int16_t bar_length = map(value, 0, max, 0, w - 22);
-  uint16_t text_width = canvas.textWidth("888") + 2; // Breite von 3 Ziffern in der Schriftart FF23 
+  // uint16_t text_width = canvas.textWidth("888") + 2; // Breite von 3 Ziffern in der Schriftart FF23 
   uint16_t bar_gradient = canvas.alphaBlend(140, bar_color, TFT_BLACK);
   #ifdef NV3007_DRIVER
     // schmales Display
     canvas.setFreeFont(FF21);
-    canvas.fillRectVGradient(center_x - (w - 22)/2, center_y + 6, bar_length, VALUEBOX_BARWIDTH - 2, bar_color, bar_gradient);
-    canvas.fillRectVGradient(center_x - (w - 22)/2 + bar_length, center_y + 6, w - 22 - bar_length, VALUEBOX_BARWIDTH - 2, TFT_CHARCOAL, TFT_BLACK);
-    canvas.drawRect(center_x - (w - 20)/2, center_y + 5, w - 20, VALUEBOX_BARWIDTH, borderColor);
+    canvas.fillRectVGradient(center_x - (w - 22)/2, center_y + 6, bar_length, PROGRESSBAR_WIDTH - 2, bar_color, bar_gradient);
+    canvas.fillRectVGradient(center_x - (w - 22)/2 + bar_length, center_y + 6, w - 22 - bar_length, PROGRESSBAR_WIDTH - 2, TFT_CHARCOAL, TFT_BLACK);
+    canvas.drawRect(center_x - (w - 20)/2, center_y + 5, w - 20, PROGRESSBAR_WIDTH, borderColor);
   #else
     canvas.setFreeFont(FF22);
-    canvas.fillRectVGradient(center_x - (w - 22)/2, center_y + 10, bar_length, VALUEBOX_BARWIDTH - 2, bar_color, bar_gradient);
-    canvas.fillRectVGradient(center_x - (w - 22)/2 + bar_length, center_y + 10, w - 22 - bar_length, VALUEBOX_BARWIDTH - 2, TFT_CHARCOAL, TFT_BLACK);
-    canvas.drawRect(center_x - (w - 20)/2, center_y + 9, w - 20, VALUEBOX_BARWIDTH, borderColor);
+    canvas.fillRectVGradient(center_x - (w - 22)/2, center_y + 10, bar_length, PROGRESSBAR_WIDTH - 2, bar_color, bar_gradient);
+    canvas.fillRectVGradient(center_x - (w - 22)/2 + bar_length, center_y + 10, w - 22 - bar_length, PROGRESSBAR_WIDTH - 2, TFT_CHARCOAL, TFT_BLACK);
+    canvas.drawRect(center_x - (w - 20)/2, center_y + 9, w - 20, PROGRESSBAR_WIDTH, borderColor);
   #endif
-  canvas.drawNumber(value, center_x, center_y - 15);
 }
 
 
@@ -667,22 +640,19 @@ void drawProgress(int16_t center_x, int16_t center_y, int16_t w, int16_t h, cons
 
 
 // Draws a value from currentMenuEntry in the value box. If in_valuechange is true, the value is highlighted to indicate it can be edited.
-void drawValue(menuEntryType* entry, int16_t x, int16_t y, int16_t w, int16_t h) {
-  uint16_t scale_x_100 = (10*w)/15; // Skalierung basierend auf der nominalen Breite der Value-Box
-  uint16_t scale_y_100 = (10*h)/7;  // Skalierung basierend auf der nominalen Höhe der Value-Box
-  uint16_t center_x = w/2;
-  uint16_t center_y = h/2;
+void drawValue(menuEntryType* entry) {
+  // VALUEBOX_LEFT, VALUEBOX_TOP, VALUEBOX_W, VALUEBOX_H
+  uint16_t scale_x_100 = (10*VALUEBOX_W)/15; // Skalierung basierend auf der nominalen Breite der Value-Box
+  uint16_t scale_y_100 = (10*VALUEBOX_H)/7;  // Skalierung basierend auf der nominalen Höhe der Value-Box
+  uint16_t center_x = VALUEBOX_W/2;
+  uint16_t center_y = VALUEBOX_H/2;
   int16_t value = hx3EditArray[entry->editArrayIdx];
   uint16_t text_color = TFT_BLACK;
-  if (editingOn && (!dimmedMainWindow)) {
+  if (editingOn) {
     text_color = TFT_EDITCOLOR;
   }
-  canvas.createSprite(w, h);
-  canvas.drawRect(0, 0, w, h, borderColor);
-  canvas.fillRectVGradient(1, 1, w - 2, h - 2, gradientStartColor, gradientEndColor);
-
-  canvas.setTextDatum(MC_DATUM); // middle center text datum
-  canvas.setTextColor(text_color);
+  canvas.createSprite(VALUEBOX_W, VALUEBOX_H);
+  drawValueBoxCanvasRect(text_color);
   if (scale_x_100 >= 100) {
     canvas.setFreeFont(FF23);
   } else if (scale_x_100 >= 75) {
@@ -693,22 +663,23 @@ void drawValue(menuEntryType* entry, int16_t x, int16_t y, int16_t w, int16_t h)
 
   switch (entry->displayType) {
   case tm_numeric:
-    drawNumeric(center_x, center_y, value);
+    canvas.drawNumber(value, center_x, center_y - 2);
     break;
   case tm_midich:
-    drawNumeric(center_x, center_y, value + 1); // MIDI-Kanal 1-16 anzeigen, intern aber 0-15
+    canvas.drawNumber(value, center_x, center_y - 2);
     break;
   case tm_pot:
     // als Bogen
-    drawPot(center_x, center_y, w, h, value, entry->menuValueMax, text_color);
+    drawPot(center_x, center_y, VALUEBOX_W, VALUEBOX_H, value, entry->menuValueMax, text_color);
     break;
   case tm_vibknob:
     // als runder Drehschalter
-    drawVibKnob(center_x, center_y, w, h, value, entry->menuValueMax, text_color);
+    drawVibKnob(center_x, center_y, VALUEBOX_W, VALUEBOX_H, value, entry->menuValueMax, text_color);
     break;
   case tm_drawbar:
     // als Balken
-    drawProgress(center_x, center_y, w, h, value, entry->menuValueMax, editingOn ? text_color : TFT_LIGHTGREY);
+    drawProgress(center_x, center_y, VALUEBOX_W, value, entry->menuValueMax, editingOn ? text_color : TFT_LIGHTGREY);
+    canvas.drawNumber(value, center_x, center_y - 15);
     break;
   case tm_tab:
     // als Ein/Aus
@@ -756,20 +727,6 @@ void drawValue(menuEntryType* entry, int16_t x, int16_t y, int16_t w, int16_t h)
     drawTextValue2(center_x, center_y, wifiModeStrings[value].str1, wifiModeStrings[value].str2);
     break;      
   }
-  canvas.pushSprite(x, y);
-  canvas.deleteSprite();
-}
-
-
-void drawSmallMessage(const char *message1, const char *message2, uint16_t text_color = TFT_YELLOW) {
-  uint16_t center_x = VALUEBOX_W/2;
-  uint16_t center_y = VALUEBOX_H/2;
-  canvas.createSprite(VALUEBOX_W, VALUEBOX_H);
-  canvas.drawRect(0, 0, VALUEBOX_W, VALUEBOX_H, borderColor);
-  canvas.fillRectVGradient(1, 1, VALUEBOX_W - 2, VALUEBOX_H - 2, gradientStartColor, gradientEndColor);
-  canvas.setTextDatum(MC_DATUM); // middle center text datum
-  canvas.setTextColor(text_color);
-  drawTextValue2(center_x, center_y, message1, message2);
   canvas.pushSprite(VALUEBOX_LEFT, VALUEBOX_TOP);
   canvas.deleteSprite();
 }
@@ -787,6 +744,87 @@ void drawSmallMessage(const char *message1, const char *message2, uint16_t text_
 //                                                             
 // #############################################################################
 
+
+void drawValueBox(const char *message1, const char *message2, uint16_t text_color = TFT_YELLOW) {
+  canvas.createSprite(VALUEBOX_W, VALUEBOX_H);
+  drawValueBoxCanvasRect(text_color);
+  drawTextValue2(VALUEBOX_W/2, VALUEBOX_H/2, message1, message2);
+  canvas.pushSprite(VALUEBOX_LEFT, VALUEBOX_TOP);
+  canvas.deleteSprite();
+}
+
+// #############################################################################
+// Bootloader Message Box
+// #############################################################################
+
+// Draws a status box for the bootloader
+void drawBLstatusBox() {
+  int32_t x0 = 8;
+  int32_t x1 = 92;
+  int32_t y = 15;
+  canvas.createSprite(ORGANBOX_W, ORGANBOX_H);
+  drawOrganBoxCanvasRectTL();
+  if (bootloaderFlags.active) {
+    canvas.setFreeFont(FF17);
+    canvas.drawString("Firmware", x0, y);
+    canvas.setFreeFont(FF21);
+    canvas.drawString(bootloaderFlags.fwOk ? "OK" : "inval", x1, y);
+    y += 20;
+    canvas.setFreeFont(FF17);
+    canvas.drawString("FPGA", x0, y);
+    canvas.setFreeFont(FF21);
+    canvas.drawString(bootloaderFlags.fpgaOk ? "OK" : "inval", x1, y);
+    y += 20;
+    canvas.setFreeFont(FF17);
+    canvas.drawString("SD Card", x0, y);
+    canvas.setFreeFont(FF21);
+    canvas.drawString(bootloaderFlags.sdPresent ? "OK" : "---", x1, y);
+    if (bootloaderFlags.busy) {
+      y += 20;
+      canvas.setFreeFont(FF21);
+      canvas.drawString(bootloaderFlags.busy ? "Busy..." : "", x0, y);
+    }
+  } else {
+    canvas.setFreeFont(FF21);
+    canvas.drawString("Bootloader", x0, y);
+    canvas.drawString("inactive", x0, y + 20);
+  }
+  canvas.pushSprite(ORGANBOX_LEFT, ORGANBOX_TOP); // Position der rechten Organ-Box
+  canvas.deleteSprite();
+}
+
+// Draws a status box for the bootloader with filename message and progress bar 0..100
+void drawFileProgressBox(const char* filename, uint16_t number) {
+  canvas.createSprite(ORGANBOX_W, ORGANBOX_H);
+  drawOrganBoxCanvasRectTL();
+  canvas.setFreeFont(FF17);
+  canvas.drawString("File/Data:", 8, 15);
+  canvas.setFreeFont(FF21);
+  canvas.drawString(filename, 8, 35);
+  drawProgress(ORGANBOX_W/2, ORGANBOX_H - PROGRESSBAR_WIDTH - 20, ORGANBOX_W,  number, 100, TFT_YELLOW);
+  canvas.pushSprite(ORGANBOX_LEFT, ORGANBOX_TOP);
+  canvas.deleteSprite();
+}
+
+// Draws a status box for the bootloader with dest_str and block number
+void drawBlockNumberBox(const char* dest_str, uint16_t number) {
+  canvas.createSprite(ORGANBOX_W, ORGANBOX_H);
+  drawOrganBoxCanvasRectTL();
+  canvas.setFreeFont(FF17);
+  canvas.drawString("Destination:", 8, 15);
+  canvas.setFreeFont(FF21);
+  canvas.drawString(dest_str, 8, 35);
+  canvas.setFreeFont(FF23);
+  canvas.setTextDatum(MC_DATUM); // middle center text datum
+  canvas.drawNumber(number, ORGANBOX_W/2, ORGANBOX_H - 35);
+  canvas.pushSprite(ORGANBOX_LEFT, ORGANBOX_TOP);
+  canvas.deleteSprite();
+}
+
+// #############################################################################
+// Centered Message Box
+// #############################################################################
+
 void drawShadowRect(int16_t x, int16_t y, int16_t w, int16_t h) {
   tft.drawRect(x, y, w, h, TFT_MEDGREY);
   tft.drawRect(x + 1, y + 1, w - 2, h - 2, TFT_WHITE);
@@ -796,8 +834,8 @@ void drawShadowRect(int16_t x, int16_t y, int16_t w, int16_t h) {
 // Draw a dialog box with a message. Does not restore screen content.
 // message1 is the main message, message2 is an optional secondary message
 // msgType sets the icon type (and leaves space for buttons if needed)
-void drawMsg(String message1, String message2, DialogBoxType msgType) {
-  msgTimeoutActive = false; // Deactivate any active timeout when drawing a new message box
+void drawCenterMsg(String message1, String message2, DialogBoxType msgType) {
+  fullRedrawTimeoutActive = false; // Deactivate any active timeout when drawing a new message box
   uint16_t x0 = DISPLAY_CENTER_X - MSGBOX_CENTER_H;
   uint16_t y0 = DISPLAY_CENTER_Y - MSGBOX_CENTER_V;
   // draw dialog/message box
@@ -844,18 +882,18 @@ void drawMsg(String message1, String message2, DialogBoxType msgType) {
   tft.setTextDatum(TL_DATUM); // middle center text datum
 }
 
-// Draw a dialog box with a message for a specified time
+// Draw a centered dialog box with a message for a specified time
 // message1 is the main message, message2 is an optional secondary message
 // Screen content will be restored in main loop after the message box is displayed
-void drawMsgTimeout(String message1, String message2, int duration, DialogBoxType msgType = DB_INFO) {
+void drawCenterMsgTimeout(String message1, String message2, int duration, DialogBoxType msgType = DB_INFO) {
   // uint16_t x0 = DISPLAY_CENTER_X - MSGBOX_CENTER_H;
   // uint16_t y0 = DISPLAY_CENTER_Y - MSGBOX_CENTER_V;
   // uint16_t *screenbuf;
   // screenbuf = new uint16_t[MSGBOX_W * MSGBOX_H]; // Create a screen buffer
   // tft.readRect(x0, y0, MSGBOX_W, MSGBOX_H, screenbuf);
-  drawMsg(message1, message2, msgType);
-  msgTimeoutEndTime = millis() + duration;
-  msgTimeoutActive = (duration > 0);
+  drawCenterMsg(message1, message2, msgType);
+  fullRedrawTimeoutEndTime = millis() + duration;
+  fullRedrawTimeoutActive = (duration > 0);
   // Restore screen content
   // tft.pushRect(x0, y0, MSGBOX_W, MSGBOX_H, screenbuf);
   // delete[] screenbuf; // Free the screen buffer memory
@@ -865,67 +903,76 @@ void drawMsgTimeout(String message1, String message2, int duration, DialogBoxTyp
 // Der Standardwert des Parameters steht bei der Definition.
 void refreshMainPage(bool dimmed);
 
-// Wird in loop() aufgerufen: zeichnet die zuletzt angeforderte Meldung (vom I2C-Master oder vom Webserver).
-// Die Anforderung legen queueDraw()/queueSmallMessage() aus beliebigen Tasks ab, siehe global_vars.h.
+// Queue a refresh timeout to trigger a screen refresh in main loop
+// after MSG_DISPLAY_TIME milliseconds
+void queueRefreshTimeout() {
+  refreshTimeoutEndTime = millis() + MSG_DISPLAY_TIME;
+  refreshTimeoutActive = true;
+}
+
+// Wird in loop() aufgerufen: zeichnet die älteste anstehende Meldung (vom I2C-Master oder vom Webserver), pro Aufruf eine.
+// Die Anforderungen legen queueDraw()/queueSmallMessage() aus beliebigen Tasks in einer FIFO ab, siehe global_vars.h.
 void handleDrawRequest() {
-  if (!twiDrawPending) return;
   TwiDrawRequest req;
-  portENTER_CRITICAL(&twiDrawMux);
-  req = twiDrawRequest;
-  twiDrawPending = false;
-  portEXIT_CRITICAL(&twiDrawMux);
+  if (!dequeueDraw(&req)) return;
 
   switch (req.cmd) {
-  case TWI_ESPCMD_DRAW_BLBOX: // Bootloader-Box rechts anzeigen
-    drawSmallMessage(req.line1, req.line2);
+  case TWI_ESPCMD_DRAW_VALUEBOX: // Bootloader-Box rechts anzeigen
+    queueRefreshTimeout();
+    drawValueBox(req.line1, req.line2);
+    break;
+  case TWI_ESPCMD_DRAW_PROGBARBOX: // Bootloader-File-Message
+    queueRefreshTimeout();
+    drawFileProgressBox(req.line1, req.number);
+    break;
+  case TWI_ESPCMD_DRAW_BLOCKNUMBOX: // Bootloader-File-Message
+    queueRefreshTimeout();
+    drawBlockNumberBox(req.line1, req.number);
     break;
   case TWI_ESPCMD_DRAW_INFOMSG: // Meldung mit Timeout
   case TWI_ESPCMD_DRAW_REQMSG:
   case TWI_ESPCMD_DRAW_ERRMSG:
     refreshMainPage(true);
-    drawMsgTimeout(req.line1, req.line2, req.number, (DialogBoxType)(req.cmd - TWI_ESPCMD_DRAW_INFOMSG));
+    drawCenterMsgTimeout(req.line1, req.line2, req.number, (DialogBoxType)(req.cmd - TWI_ESPCMD_DRAW_INFOMSG));
     break;
 
   case TWI_ESPCMD_DRAW_FWRECOVER:
-    drawSmallMessage("Firmware", "recover");
+    drawValueBox("Firmware", "recover");
     break;
   case TWI_ESPCMD_DRAW_FPGARECOVER:
-    drawSmallMessage("FPGA", "recover");
+    drawValueBox("FPGA", "recover");
     break;
   case TWI_ESPCMD_DRAW_SDLOAD:
-    drawSmallMessage("SD Card", "Update");
+    drawValueBox("SD Card", "Update");
     break;
   case TWI_ESPCMD_DRAW_SDERR:
-    drawSmallMessage("SD Card", "Error");
+    drawValueBox("SD Card", "Error");
     break;
   case TWI_ESPCMD_DRAW_UNPACK:
-    drawSmallMessage("Unpacking", "");
+    drawValueBox("Unpacking", "");
     break;
   case TWI_ESPCMD_DRAW_WIFI_RCVD:
-    drawSmallMessage("WiFi", "received");
+    drawValueBox("WiFi", "received");
     break;
-  case TWI_ESPCMD_DRAW_UNPACK_NUM: {
-    char number_str[6];
-    snprintf(number_str, sizeof(number_str), "%u", req.number);
-    drawSmallMessage("Unpacking", number_str);
-    break;
-  }
   case TWI_ESPCMD_DRAW_DFU:
-    drawSmallMessage("DFU", "active");
+    drawValueBox("DFU", "active");
     break;
   case TWI_ESPCMD_DRAW_DFU_RCVD:
-    drawSmallMessage("DFU", "received");
+    drawValueBox("DFU", "received");
+    break;
+  case TWI_ESPCMD_DRAW_WAIT:
+    drawValueBox("Wait...", "");
     break;
   case TWI_ESPCMD_DRAW_DONE:
-    drawSmallMessage("Done.", "");
+    drawValueBox("Done.", "");
     break;
   case TWI_ESPCMD_BLERR_FPGA:
     refreshMainPage(true);
-    drawMsgTimeout("FPGA", "corrupted!", DB_ERROR);
+    drawCenterMsgTimeout("FPGA", "corrupted!", 2000, DB_ERROR);
     break;
   case TWI_ESPCMD_BLERR_FW:
     refreshMainPage(true);
-    drawMsgTimeout("Firmware", "corrupted!", DB_ERROR);
+    drawCenterMsgTimeout("Firmware", "corrupted!", 2000, DB_ERROR);
     break;
   }
 }
@@ -958,7 +1005,7 @@ void drawMsgNumber(int16_t number) {
 }
 
 bool drawEnterNumber(String message1, int16_t *number, int16_t minValue = 0, int16_t maxValue = 127 ) {
-  drawMsg(message1, "", DB_REQUEST);
+  drawCenterMsg(message1, "", DB_REQUEST);
   drawMsgNumber(*number);
   encoder.waitReleased(0); 
   do {
