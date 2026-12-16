@@ -214,13 +214,7 @@ void setup() {
   encoder.setEncoderCallback(encoderCallback);
   encoder.setButtonCallback(buttonCallback);
   encoderTicker.attach_ms(2, []() { encoder.encoderISR(); }); // Ticker für Encoder-Handling, alle 2 ms
-  if (DISPLAY_H == 142) {
-    drawBMP("/splash142.bmp", 0, 0);
-  } else if (DISPLAY_H == 170) {
-    drawBMP("/splash170.bmp", 0, 0);
-  } else {  
-    drawBMP("/splash240.bmp", 0, 0);
-  }
+  drawSplash();
 
   init_FPGAcomm();
   spi_xc_setcmd(XCMD_BUS_TO_ESP32);
@@ -229,18 +223,9 @@ void setup() {
   while (Wire.available()) Wire.read(); // Empfangene Daten verwerfen
   spi_xc_flush_rxbuf();
 
-  #ifdef USE_WIFI
+  #ifdef ENABLE_SCREENSAVER
     setenv("TZ", MY_TIMEZONE, 1); // Zeitzone/Sommerzeit auch ohne WLAN-Verbindung für localtime()
     tzset();
-    switch (settings.wifiMode) {
-      case 1:
-        wifi_connect_sta(false); // Station Mode, scan for strongest WLAN
-        break;
-      case 2:
-        wifi_connect_ap(); // Fallback auf Access Point, wenn ungültiger Modus eingestellt ist
-        break;
-    }
-    if (settings.wifiMode > 0) init_server();
   #endif
 
   initMainMenuItems();
@@ -249,6 +234,7 @@ void setup() {
 
   displayMainPage(); // Initiales Zeichnen des Submenüs, so vorhanden
   requestSema.reloadOrgan = true;
+  requestSema.connect = true;
 }
 
 void loop() {
@@ -270,7 +256,6 @@ void loop() {
     endScreensaver(); // Bootloader aktiv, Bildschirmschoner beenden
     requestSema.reloadOrgan = false; // Flag zurücksetzen, damit die Orgel nicht in jeder Schleife neu gezeichnet wird
     requestSema.reloadExtended = false; // Flag zurücksetzen, damit die erweiterte Anzeige nicht in jeder Schleife neu gezeichnet wird
-    requestSema.reconnect = false; // Flag zurücksetzen, damit die Verbindung nicht in jeder Schleife neu aufgebaut wird
   } else do {
     uint8_t new_status = spi_xc_getstatus();
     if ((new_status != 0) && (new_status != 0xFF)) { 
@@ -286,7 +271,6 @@ void loop() {
   encoder.checkEncoder(currentMenuEntry.menuValueMax / 16);
 
   // Set response status for TWI request
-
   if ((requestSema.bootloaderMenu >= BLMENU_START) && (requestSema.bootloaderMenu <= BLMENU_EXIT)) {
     endScreensaver(); //Bildschirmschoner beenden
     if (requestSema.bootloaderMenu == BLMENU_EXIT) {
@@ -316,32 +300,50 @@ void loop() {
     // Index in bootloader menu, top entry = BLMENU_START
     BtnMenuStatus = (activeMenuItem - MENU_BLSTART + BLMENU_START) | (encoder.checkButtons() << 4);
   }
+
   // Vom Webserver angeforderte Aktionen ausführen, z.B. Neuzeichnen der Orgelgrafik oder Neustart des ESP32
   // Diese zeichnen auf dem Display und beenden daher einen aktiven Bildschirmschoner
-  if (requestSema.redrawOrgan || requestSema.reloadOrgan || requestSema.reloadExtended || requestSema.reconnect) {
+  if (requestSema.redrawOrgan || requestSema.reloadOrgan || requestSema.reloadExtended || requestSema.connect) {
     endScreensaver();
   }
 
+  #ifdef USE_WIFI
+    static bool wifi_wasConnected;
+    if (requestSema.connect && (settings.wifiMode > 0)) {
+      refreshMainPage(true); // dimmed
+      switch (settings.wifiMode) {
+      case 1:
+        wifi_connect_sta(false); // Station Mode
+        wifi_wasConnected = wifi_isConnected();
+        break;
+      case 2:
+        wifi_connect_ap(); // Access Point
+        break;
+      } 
+      init_server();
+      requestSema.fullRedraw = true;
+      requestSema.connect = false; // Flag zurücksetzen
+    }
 
-  // Verbindungsverlust im STA-Modus
-  if (settings.wifiMode == 1) {
-    // wifiLastConnected ist der Verbindungsstatus beim letzten Durchlauf
-    static uint32_t wifiLostAt = 0;
-    bool wifiUp = (WiFi.status() == WL_CONNECTED) && (WiFi.localIP() != IPAddress(0,0,0,0));
-    if (wifiUp != wifiLastConnected) {
-      if (wifiUp) {
-        if (wifiLostAt) { // nicht beim ersten Verbinden nach dem Start
-          Serial.printf("MAIN: WLAN reconnected after %lu ms\r\n", (unsigned long)(millis() - wifiLostAt));
+    // Verbindungsverlust im STA-Modus feststellen
+    if (settings.wifiMode == 1) {
+      // wifi_wasConnected ist der Verbindungsstatus beim letzten Durchlauf
+      static uint32_t wifiLostAt = 0;
+      bool wifiUp = wifi_isConnected();
+      if (wifiUp != wifi_wasConnected) {
+        if (wifiUp) {
+          if (wifiLostAt) { // nicht beim ersten Verbinden nach dem Start
+            Serial.printf("MAIN: WLAN reconnected after %lu ms\r\n", (unsigned long)(millis() - wifiLostAt));
+          }
+          wifiLostAt = 0;
+        } else if (wifi_wasConnected) {
+          Serial.println(F("MAIN: WLAN lost, auto-connect"));
+          wifiLostAt = millis();
+          requestSema.connect = true;
         }
-        wifiLostAt = 0;
-      } else if (wifiLastConnected) {
-        Serial.println(F("MAIN: WLAN lost, auto-reconnect"));
-        wifiLostAt = millis();
-        requestSema.reconnect = true;
-        if (wifiLostAt == 0) wifiLostAt = 1; // 0 bedeutet "nicht verloren"
       }
     }
-  }
+  #endif
   
   if (requestSema.redrawOrgan) {
     redrawOrgan();
@@ -401,21 +403,6 @@ void loop() {
     spi_xc_binarycmd(9999, 1); // Reset-Befehl
     delay(1000); // Kurze Verzögerung, damit die Antwort an den Browser gesendet werden kann, bevor der ESP32 neu startet
     ESP.restart();
-  }
-
-  if (requestSema.reconnect) {
-    refreshMainPage(true); // dimmed
-    switch (settings.wifiMode) {
-    case 1:
-      wifi_connect_sta(false); // Station Mode
-      break;
-    case 2:
-      wifi_connect_ap(); // Fallback auf Access Point, wenn ungültiger Modus eingestellt ist
-      break;
-    } 
-    if (settings.wifiMode > 0) init_server();
-    requestSema.fullRedraw = true;
-    requestSema.reconnect = false; // Flag zurücksetzen, damit die Orgel nicht in jeder Schleife neu gezeichnet wird
   }
 
   if (fullRedrawTimeoutActive && (millis() > fullRedrawTimeoutEndTime)) {

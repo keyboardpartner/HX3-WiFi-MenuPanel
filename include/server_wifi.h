@@ -6,8 +6,6 @@
 
 unsigned long ota_progress_millis = 0;
 
-bool wifiLastConnected = false;
-
 // ##############################################################################
 //
 //    ##      ## #### ######## ####
@@ -27,6 +25,10 @@ bool wifiLastConnected = false;
 //   delay(1000);
 //   return false;
 // }
+
+bool wifi_isConnected() {
+  return (WiFi.status() == WL_CONNECTED) && (WiFi.localIP() != IPAddress(0,0,0,0));
+}
 
 void wifi_connect_ap() {
   requestSema.fullRedraw = true;
@@ -101,18 +103,17 @@ void wifi_connect_sta(bool do_scan = false) {
       WiFi.begin(settings.ssid, settings.password);
     }
     uint32_t startMs = millis();
-    while ((WiFi.status() != WL_CONNECTED)  && (millis() - startMs < connectTimeoutMs)) {
+    while (!wifi_isConnected() && (millis() - startMs < connectTimeoutMs)) {
       Serial.write('.');
       delay(350);
     }
     Serial.println();
     attempts++;
     delay(1000);
-    wifiLastConnected = (WiFi.status() == WL_CONNECTED) && (WiFi.localIP() != IPAddress(0,0,0,0));
     connectTimeoutMs = 8000; // längere Wartezeit für die nächsten Versuche
-  } while (!wifiLastConnected && (attempts < 3));
+  } while (!wifi_isConnected() && (attempts < 3));
     
-  if (wifiLastConnected) {
+  if (wifi_isConnected()) {
     configTzTime(MY_TIMEZONE, MY_NTP_SERVER); // SNTP starten, hält die Systemuhr im Hintergrund aktuell
     drawCenterMsg("Browser Config IP: ", WiFi.localIP().toString().c_str(), DB_INFO);
     delay(MSG_DISPLAY_TIME);

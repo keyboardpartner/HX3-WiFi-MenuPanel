@@ -24,7 +24,7 @@
 // partitions_ota.csv
 // #define USE_OTA  // defined in platformio.ini
 // bei Änderung der Settings-Struktur auch diesen Wert ändern:
-#define SETTINGS_VALIDFLAG 0x55A3
+#define SETTINGS_VALIDFLAG 0x55A4
 
 #define DEBUG
 // #define DEBUG_VERBOSE
@@ -188,7 +188,7 @@ inline void endScreensaver() {
 }
 
 struct {
-  char ssid[32] = "KeyboardPartner";    // Default Router SSID FCKAFD
+  char ssid[32] = "Labor";    // Default Router SSID FCKAFD
   char password[32] = "z28hev111";      // Default Router PW
   // char ssid[32] = "WILHELM.TEL-Z7XLWCE1";      // Default Router SSID
   // char password[32] = "15456528653098957079";  // Default Router PW
@@ -509,7 +509,7 @@ struct {
   bool reloadOrgan = false;
   bool reloadExtended = false;
   bool showStatus = false;
-  bool reconnect = false;
+  bool connect = false;
   bool uploadEnded = false;
   bool backToMenu = false; // request to go back to last menu
   bool fullRedraw = false; // request to redraw the entire display

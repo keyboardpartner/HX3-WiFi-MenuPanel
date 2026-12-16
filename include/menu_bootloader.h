@@ -54,13 +54,7 @@ void setupBootloaderStart() {
   // executed in main loop context, not in ISR or server handler
   spi_xc_binarycmd(8300, 0x0A, 150); // Reset to Bootloader Menu an HX3 senden
   BtnMenuStatus = BLMENU_BUSY;
-  if (DISPLAY_H == 142) {
-    drawBMP("/background142.bmp", 0, 0);
-  // } else if (DISPLAY_H == 170) {
-  //   drawBMP("/background170.bmp", 0, 0);
-  } else {  
-    drawBMP("/background240.bmp", 0, 0);
-  }
+  drawBackground();
   setupBootloadMenu(BLMENU_START); // Initialize bootloader menu with start item
 }
 
