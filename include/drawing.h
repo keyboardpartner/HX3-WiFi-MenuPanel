@@ -40,7 +40,7 @@
   #define VALUEBOX_TOP (DISPLAY_H_OFFS + 5)
   #define VALUEBOX_LEFT (MENU_LEFT + MENU_W + 10)
   #define VALUEBOX_KNOBRADIUS 25
-  #define VALUEBOX_BARWIDTH 18
+  #define PROGRESSBAR_WIDTH 18
 
   #define VALUEBOX_W MENU_W
   #define VALUEBOX_H 58
@@ -310,13 +310,33 @@ void drawBMP(const char *filename, int16_t x, int16_t y) {
         }
       }
       tft.setSwapBytes(oldSwapBytes);
-      DPRINT("BMP loaded in "); 
+      DPRINTF("BMP loaded in "); 
       DPRINT(millis() - startTime);
-      DPRINTLN(" ms");
+      DPRINTLNF(" ms");
     }
     else DPRINTLNF("BMP format not recognized.");
   }
   bmpFS.close();
+}
+
+void drawBackground() {
+  if (DISPLAY_H == 142) {
+    drawBMP("/background142.bmp", 0, 0);
+  } else if (DISPLAY_H == 170) {
+    drawBMP("/background170.bmp", 0, 0);
+  } else {  
+    drawBMP("/background240.bmp", 0, 0);
+  }
+}
+
+void drawSplash() {
+  if (DISPLAY_H == 142) {
+    drawBMP("/splash142.bmp", 0, 0);
+  } else if (DISPLAY_H == 170) {
+    drawBMP("/splash170.bmp", 0, 0);
+  } else {  
+    drawBMP("/splash240.bmp", 0, 0);
+  }
 }
 
 // #############################################################################

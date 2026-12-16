@@ -25,7 +25,7 @@ void enterPresetName() {
 void saveWifi() {
   drawCenterMsgTimeout("WIFI mode saved", "Restarting", MSG_DISPLAY_TIME, DB_INFO_OK);
   saveCredentials(); // WiFi-Einstellungen speichern, damit sie nach einem Neustart erhalten bleiben
-  requestSema.reconnect = true; // Signalisiert dem Hauptloop, dass eine WiFi-Neuverbindung erforderlich ist
+  requestSema.connect = true; // Signalisiert dem Hauptloop, dass eine WiFi-Neuverbindung erforderlich ist
 }
 
 void saveUpper() {

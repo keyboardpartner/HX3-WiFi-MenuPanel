@@ -146,13 +146,7 @@ void refreshMainPage(bool dimmed = false) {
 }
 
 void refreshMainPageAndBackground() {
-  if (DISPLAY_H == 142) {
-    drawBMP("/background142.bmp", 0, 0);
-  // } else if (DISPLAY_H == 170) {
-  //   drawBMP("/background170.bmp", 0, 0);
-  } else {  
-    drawBMP("/background240.bmp", 0, 0);
-  }
+  drawBackground();
   refreshMainPage(false);
 }
 
@@ -161,13 +155,7 @@ void displayMainPage() {
   fullRedrawTimeoutActive = false; // Flag zurücksetzen
   setMainDimmedState(false);
   currentMenuState = s_inmainmenu; // Zurück zum Hauptmenü, um die Anzeige zu aktualisieren
-  if (DISPLAY_H == 142) {
-    drawBMP("/background142.bmp", 0, 0);
-  // } else if (DISPLAY_H == 170) {
-  //   drawBMP("/background170.bmp", 0, 0);
-  } else {  
-    drawBMP("/background240.bmp", 0, 0);
-  }
+  drawBackground();
   activeMenuItem = mainMenuItem; // Aktuell ausgewähltes Menü-Item speichern, bevor es geändert wird
   getMenuEntry(&currentMenuEntry, activeMenuItem); // Aktuelle Menü-Entry-Daten in globalen Variablen aktualisieren
   getSubMenuItems(mainMenuItem); // Submenü-Strings basierend auf der Auswahl im Hauptmenü aktualisieren
